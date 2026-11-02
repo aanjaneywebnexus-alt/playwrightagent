@@ -1,0 +1,3 @@
+For each of these roles: candidate, superAdmin, verifierCompany, reviewerCompany, jobCompanyAdmin -
+log in, take a screenshot of the landing page, and list the main navigation items you see.
+Fail the test if any role lands on an error page or shows console errors on its landing page.

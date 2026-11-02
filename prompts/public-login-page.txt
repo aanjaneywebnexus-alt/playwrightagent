@@ -1,0 +1,3 @@
+Open /login. Check that the page shows a "Work Email Address" field, a "Password" field and a "Log In" button.
+Then click "Log In" with both fields empty and check that a validation message appears and you stay on /login.
+Report any console errors or failed requests.

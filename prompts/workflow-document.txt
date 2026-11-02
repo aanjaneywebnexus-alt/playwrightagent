@@ -1,0 +1,10 @@
+Test the Document verification workflow end to end. Track ONE document the whole way: note its exact file name when it is uploaded and use that name (with "within") to find it in every queue. Never act on any other record.
+
+1. Log in as candidate. Open Documents and upload a verification document using the document fixture. Request verification for it. Check it shows a pending/requested status. Screenshot.
+2. Log in as verifierCompany. Find that exact document in the verification queue and forward it to super admin. Check its status changes. Screenshot.
+3. Log in as superAdmin. Find it in Verification Requests and approve it. Check its status changes. Screenshot.
+4. Log in as verifierCompany. Open the same document, start the verification and complete it. Screenshot.
+5. Log in as superAdmin. Give the final approval. Screenshot.
+6. Log in as candidate. Check the document now shows as verified/published.
+
+At every step record the exact status text you see. If a step needs a payment that is not clearly test/sandbox mode, stop and report blocked. Fail if the record is missing from a queue, a status doesn't change, or any page shows an error.

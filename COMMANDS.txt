@@ -1,0 +1,279 @@
+SKILLPASSPORT QA AGENT - COMMANDS
+=================================
+
+Run every command in a terminal opened in this folder:
+  cd "C:\Users\suppo\OneDrive\Desktop\skillpassport-qa-agent-v3-original-auto-generated"
+
+Cost: [free] = no AI.  [AI ~$x] = rough Claude cost per run on Sonnet 5.5
+(CLAUDE_MODEL in .env). Opus costs about 2x, Haiku about 1/20th. Every AI
+report shows its own estimated cost; the Anthropic Console has the exact bill.
+
+
+MOST USED
+---------
+  npm run doctor                         Check .env, accounts and browsers   [free]
+  npm run test:all-safe                  Public pages, logins, every role's menus (read-only)   [free]
+  npm run test:api                       All API tests, under a minute (read-only)   [free]
+  npm run report                         Open the last Playwright report   [free]
+
+  npm run prompt:headed -- --role candidate "Open Find Jobs and check the Job Type filter"
+                                         Claude tests one page, browser visible   [AI ~$0.05-0.20]
+  npm run prompt:save -- latest          Save the last passed AI run as a free test
+  npm run test:generated                 Re-run every saved test, no AI   [free]
+
+  npm run site:skillpassport -- "test UI"
+                                         Claude writes the test plan across all roles, then runs it   [AI ~$0.50-2]
+  npm run hunt:skillpassport -- --role candidate --minutes 5
+                                         Claude explores and reports bugs   [AI ~$0.50-2]
+  npm run watch:roles                    Watch every role's navigation, slowly   [free]
+  npm run clean                          Preview old reports/test files to delete   [free]
+
+
+1. SETUP AND HEALTH CHECKS
+--------------------------
+  npm install                            Install dependencies (first time only)
+  npx playwright install chromium        Install the browser (first time only)
+  npx playwright install firefox webkit  Optional: for --device iphone/ipad/firefox/safari
+  npm run doctor                         Check configuration and environment
+  npm run typecheck                      Check the TypeScript code compiles
+  npm run data:generate                  Make synthetic test files (PDFs, video) in fixtures/generated/
+  npm run clean                          List old reports, screenshots and test files to remove
+  npm run clean -- --yes                 ...and delete them (keeps newest 10 per folder,
+                                         Jira-filed runs and runs saved as tests)
+  npm run clean -- --keep 5              Keep fewer
+
+
+2. AI PROMPT TESTS ON SKILLPASSPORT (Claude tests from plain English)
+---------------------------------------------------------------------
+  npm run prompt -- "your test"          Run one test you type   [AI ~$0.05-0.50]
+  npm run prompt:headed -- "your test"   Same, with a visible browser
+  npm run prompt -- --file prompts/candidate-find-jobs.txt     Run a prompt file
+  npm run prompt                         Interactive: type prompts one by one (empty line quits)
+  npm run prompt:report                  Open the list of all AI runs (with costs)
+
+  Options (add after --):
+    --role candidate                     Start logged in as this role (saves a turn)
+                                         Roles: candidate, superAdmin, verifierCompany,
+                                         reviewerCompany, jobCompanyAdmin,
+                                         jobCompanyRecruiter, jobCompanyReviewer
+    --model claude-haiku-5-5             Cheaper model for simple checks (~1/20th the cost)
+    --device phone|tablet|laptop|desktop|iphone|ipad|all|"Galaxy S24"
+    --headed                             Visible browser
+    --no-open                            Don't open the report afterwards
+
+  Ready-made prompt files (prompts/):
+    public-login-page.txt                Login page fields and validation
+    candidate-find-jobs.txt              Find Jobs list, search, job detail
+    role-dashboards.txt                  Every role logs in; landing page and menu
+    responsive-check.txt                 Layout of main candidate pages (use with devices)
+    workflow-walkthrough.txt             Every workflow screen exists for every role
+    workflow-document.txt                Document verification, end to end   CHANGES DATA
+    workflow-media.txt                   Media review, end to end             CHANGES DATA
+    workflow-assessment.txt              Assessment review, end to end        CHANGES DATA
+    workflow-recruitment.txt             Apply -> assign assessment -> submit CHANGES DATA
+    load-candidate.txt                   Claude runs and judges a load test
+
+  Save passed runs as free tests:
+    npm run prompt:save -- latest                        The most recent run
+    npm run prompt:save -- <run-id> --name my-test       A specific run
+    npm run prompt:save -- latest --replace              Replace the saved test for that prompt
+    npm run test:generated                               Run all saved tests   [free]
+
+  Tips to keep it cheap and fast:
+    - One role and one page per prompt; name the page and the filters.
+    - CLAUDE_EFFORT=low in .env = faster, cheaper turns.
+    - PROMPT_MAX_STEPS in .env caps turns per run (default 40).
+
+
+3. DEVICES (phone, tablet, laptop, desktop)
+-------------------------------------------
+  npm run prompt:phone -- prompts/<file>.txt       Smartphone (Pixel 7)
+  npm run prompt:tablet -- prompts/<file>.txt      Tablet (Galaxy Tab S4)
+  npm run prompt:laptop -- prompts/<file>.txt      Laptop (1366x768)
+  npm run prompt:desktop -- prompts/<file>.txt     Desktop (1920x1080)
+  npm run prompt:all-devices -- prompts/<file>.txt All four + summary   [AI cost x4]
+  npm run prompt:all-devices:headed -- prompts/<file>.txt
+  npm run test:devices                   Spec tests on all four devices   [free]
+  npm run test:browsers                  Spec tests in Chrome, Firefox and Safari   [free]
+
+
+4. BUG HUNT (Claude explores freely and reports defects)
+--------------------------------------------------------
+  npm run hunt:skillpassport -- --role candidate --minutes 5      [AI ~$0.50-2]
+  npm run hunt -- https://example.com --minutes 10                Any website
+  Options: --minutes 1-60 (default 10), --role, --focus "search and filters",
+           --device, --headed, --no-open, --allow-submit
+
+
+5. UI CHECKS (how pages look and lay out; nothing is clicked)
+-------------------------------------------------------------
+  npm run ui:skillpassport:free          Every role's pages, measured checks only   [free]
+  npm run ui:skillpassport -- --roles candidate,superAdmin    + AI visual review   [AI ~$0.05/page]
+  npm run ui -- https://example.com      Any website (up to 10 pages)
+  npm run ui:free -- example.com         Same, no AI   [free]
+  npm run ui:all-devices -- example.com  On phone, tablet, laptop and desktop
+  npm run ui:browsers -- example.com     In Chrome, Firefox and Safari
+  Options: --pages N, --paths /,/pricing, --device, --roles a,b|all, --no-ai,
+           --no-login, --headed, --no-open
+
+
+6. AI WRITES THE TESTS FROM A SHORT PROMPT (SkillPassport or any website)
+------------------------------------------------------------------------
+  You type a few words; Claude looks at the site, rewrites them into a precise
+  objective, writes test cases, runs each one, and opens one report.
+
+  SkillPassport: it logs in as every role with an account in .env, looks at each
+  role's home page and menu, spreads the cases across the roles, and runs each
+  case as its role.
+  npm run site:skillpassport -- "test UI"                       [AI ~$0.50-2]
+  npm run site:skillpassport -- "check every filter" --roles candidate,superAdmin
+  npm run site:skillpassport -- "test UI" --plan-only           Only write the plan (~$0.10)
+  npm run site:skillpassport -- "test UI" --cases 3 --headed    Fewer cases, visible browser
+
+  Any other website:
+  npm run site -- https://example.com "check the search and contact form"   [AI ~$0.50-2]
+
+  End-to-end journeys (--e2e): it follows links to more pages first, then plans a
+  few complete user journeys (default 4, up to 80 turns each) that go from start
+  to finish across pages and verify the final result, instead of isolated checks.
+  Read-only, journeys stop before each submit; add --allow-submit (sites you own
+  or test only) to run them through, with QA-TEST- values and cleanup at the end.
+  npm run site:e2e -- https://example.com "buy a product"            [AI ~$1-4]
+  npm run site:e2e -- https://myapp.com "full app" --allow-submit
+  npm run site:skillpassport:e2e -- "document verification"          Journeys can switch roles
+  npm run site:e2e -- example.com "checkout" --plan-only             Just the journeys (~$0.15)
+  Settings in .env: SITE_E2E_MAX_CASES (4), SITE_E2E_MAX_STEPS (80), SITE_E2E_PAGES (8)
+  npm run site -- example.com            No prompt: smoke test of the main features
+  npm run site:plan -- example.com "test checkout"    Only write the plan (cheap)
+  npm run site:headed -- example.com "test the menu"  Visible browser
+  Options: --cases N (default 6), --device, --plan-only, --headed, --no-open,
+           --roles a,b|all (SkillPassport), --e2e, --allow-submit (sites you own only), --no-login,
+           --site-user / --site-pass / --login-path
+  Test account once in .env: SITE_URL, SITE_USERNAME, SITE_PASSWORD, SITE_LOGIN_PATH
+
+
+7. WATCH MODE (scripted tests in a visible browser at human pace, no AI)
+-----------------------------------------------------------------------
+  npm run watch:roles                    Every role's navigation   [free]
+  npm run watch:journeys                 All four workflows   CHANGES DATA
+  npm run watch:documents                Document verification   CHANGES DATA
+  npm run watch:media                    Media review   CHANGES DATA
+  npm run watch:recruitment              Recruitment   CHANGES DATA
+  npm run watch:assessment               Assessment review   CHANGES DATA
+  npm run watch -- tests/<file>.spec.ts  Any spec file
+  Speed: WATCH_PACE_MS (pause between steps) and WATCH_TYPE_DELAY_MS in .env
+
+
+8. PLAYWRIGHT SPEC TESTS (scripted, no AI)
+------------------------------------------
+  npm test                               Everything, all devices + API tests
+                                         (includes data-changing journeys if mutations are on)
+  npm run test:all-safe                  Public + authenticated + roles, desktop, read-only
+  npm run test:available                 Same three suites on all devices
+  npm run test:public                    Public pages
+  npm run test:auth                      Authenticated pages
+  npm run test:security                  Security checks
+  npm run test:roles                     Role navigation
+  npm run roles:summary                  Summary of the role navigation results
+  npm run test:journeys                  All four recorded workflows   CHANGES DATA
+  npm run test:documents                 Document verification   CHANGES DATA
+  npm run test:media                     Media review   CHANGES DATA
+  npm run test:recruitment               Recruitment   CHANGES DATA
+  npm run test:assessment                Assessment review   CHANGES DATA
+  npm run test:headed                    Any of the above with a visible browser
+  npm run report                         Open the Playwright HTML report
+
+
+9. API TESTS (no browser, read-only)
+------------------------------------
+  npm run test:api                       Auth, endpoints, permissions, validation, security headers
+  npx playwright test --project=api tests/api/permissions.api.spec.ts    One file only
+  Cross-role access that is intended goes in API_PERMISSION_ALLOW in .env
+  (role:route, comma-separated), not in the test.
+
+
+10. LOAD TESTS (k6)
+-------------------
+  Needs LOAD_TEST_APPROVED=true and HOSTED_TEST_ENV_APPROVED=true in .env.
+  npm run load:smoke                     1 user, ~30s, whole site
+  npm run load:api                       Logged-in users of every role browsing (read-only)
+  npm run load:frontend                  Anonymous visitors loading pages and JS/CSS
+  npm run load:login                     Many users logging in at once
+  npm run load:browser                   Real browsers: login time, page time, Web Vitals
+  npm run load:mixed                     Visitors + logged-in users together
+  npm run load:spike                     Sudden jump to the maximum users
+  npm run load:stress                    Step up to the maximum users
+  npm run load:soak                      Steady load for 30 minutes
+  npm run load list                      List all scenarios and profiles
+  npm run load -- api stress             Any scenario + profile
+  npm run load -- api load --vus 25 --duration 10m     Custom users and duration
+  Scenarios: frontend, api, login, browser, mixed, smoke
+  Profiles:  smoke, load, stress, spike, soak
+
+  UI test during load (two terminals):
+    Terminal 1:  npm run load -- mixed load --duration 10m
+    Terminal 2:  npm run prompt:headed -- --file prompts/workflow-walkthrough.txt
+
+
+11. JIRA TICKETS
+----------------
+  Needs JIRA_BASE_URL, JIRA_PROJECT_KEY, JIRA_API_TOKEN (+ JIRA_EMAIL for Jira Cloud).
+  npm run jira check                     Test the connection (creates nothing)
+  npm run jira latest                    File the most recent prompt or load run
+  npm run jira <run-id>                  File a specific run
+  npm run jira latest --force            File again even if it already has a ticket
+  Failed prompt and load tests file tickets automatically (JIRA_AUTO_CREATE=failed).
+
+
+12. OTHER
+---------
+  npm run discover                       Collect public page metadata
+  npm run ai:analyze                     Claude summary of failed tests (run npm test first)   [AI ~$0.05]
+
+
+WHERE RESULTS GO
+----------------
+  AI prompt runs     artifacts/prompt-runs/<run-id>/report.html  (index: artifacts/prompt-runs/index.html)
+  Site test suites   artifacts/site-runs/<suite-id>/index.html
+  UI checks          artifacts/ui-runs/<run-id>/index.html
+  Load tests         artifacts/load/<run-id>/dashboard.html
+  Playwright + API   playwright-report/  (npm run report)
+  Recorded journeys  artifacts/e2e/<run-id>/
+
+
+READING AI RESULTS
+------------------
+  Each check in an AI report shows how it was decided:
+    ✅  measured on the live page by code (the verify tool) - trustworthy
+    👁  the AI's judgment from a screenshot (layout, visuals)
+    💬  the AI's judgment from reading the page (wording, behaviour)
+  Statuses:
+    PASSED      the AI said passed AND code measured at least one check AND none failed
+    UNVERIFIED  the AI said passed, but a code check failed or nothing was measured:
+                a person should look. Not saved as a test, not filed in Jira.
+    FAILED      the app did something wrong
+    BLOCKED     the test couldn't be done (missing account, data changes not allowed...)
+    INCOMPLETE  the run stopped without a verdict (turn limit)
+  prompt:save turns each ✅ check into an assertion in the saved test.
+
+  Failed requests (images, API calls, scripts that failed while testing) are listed
+  in every report under "Request problems", separate from the verdict, each with
+  what happened, why, who usually fixes it, and a rating:
+    🔴 likely bug   🟡 check   ⚪ probably harmless (cancelled, third-party analytics)
+  Cryptic browser errors (e.g. ERR_BLOCKED_BY_ORB) are re-requested to show what
+  the server really said, e.g. "HTTP 400 · Object not found" = the file is missing.
+  npm run issues               Every request problem across all runs: first/last
+                               seen, how often, pages, Jira ticket; "not seen in the
+                               latest run" marks problems that may be fixed   [free]
+
+
+TIPS
+----
+  - In PowerShell the "--" before options is optional; both forms work.
+  - In PowerShell, write free-text values with "=": --focus="search and filters",
+    --paths=/,/pricing, --site-user=qa@site.com. (Roles, devices, models and numbers
+    work either way.)
+  - --no-open stops reports opening in the browser.
+  - Logins need ENABLE_AUTH_TESTS=true and HOSTED_TEST_ENV_APPROVED=true in .env.
+  - CHANGES DATA commands need ENABLE_MUTATIONS=true and create real records.
+  - Never close the browser window during a run; wait for the report.

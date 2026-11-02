@@ -1,0 +1,10 @@
+Test the Media review workflow end to end. Track ONE media item the whole way: note its exact title/file name when uploaded and use it (with "within") to find it in every queue. Never act on any other record.
+
+1. Log in as candidate. Use Add Media to upload the media fixture, then Request for Review. Check its status. Screenshot.
+2. If a payment step appears, continue ONLY if the page clearly says test/sandbox mode; otherwise stop and report blocked.
+3. Log in as superAdmin. Find it in Review Requests, approve it and assign it to a reviewer. Screenshot.
+4. Log in as reviewerCompany. Open it under Assessment / Media, fill in the review form with synthetic QA scores and comments, and submit. Screenshot.
+5. Log in as superAdmin. Open Review Results and give the final approval. Screenshot.
+6. Log in as candidate. Check the review result is published and visible on that media item.
+
+Record the exact status text at every step. Fail if the item is missing from a queue, a status doesn't change, or any page shows an error.

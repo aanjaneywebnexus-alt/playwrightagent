@@ -1,0 +1,3 @@
+Log in as candidate. Open "Find Jobs" from the navigation.
+Check that the jobs list loads (at least one job card or an explicit "no jobs" message), that searching for "QA-TEST-" filters the list,
+and that opening a job shows its title and description. Do not apply to any job. Take screenshots of the list and the job detail.

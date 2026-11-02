@@ -1,0 +1,5 @@
+Check that the app works and looks right on this device. Read-only: do not submit, apply, approve or upload anything.
+1. Open /login. Run check_layout and take a screenshot. Log in as candidate.
+2. Visit Find Jobs, Documents, My Assessments and Notifications (on small screens use the menu button to reach them). On each page: run check_layout, take a screenshot, and check the main content is readable without sideways scrolling.
+3. Open one job's details and check the Apply button is visible and fully on screen.
+Fail if any page scrolls sideways, has content cut off or overlapping, or a page can't be reached from the navigation. Report small tap targets and tiny text as findings even if the test passes.

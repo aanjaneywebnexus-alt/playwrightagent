@@ -1,0 +1,7 @@
+Read-only check that every workflow screen exists, without changing any data (do not click submit, approve, apply, forward, verify, assign or upload).
+- candidate: Documents (with a way to upload/request verification), Add Media / Request for Review, My Assessments, Find Jobs, Applications.
+- verifierCompany: the verification queue.
+- superAdmin: Verification Requests, Review Requests, Review Results.
+- reviewerCompany: Assessment / Media reviews and review forms.
+- jobCompanyAdmin: Applicants.
+For each role, log in, open each screen, screenshot it, and note how many records are in each queue and what action buttons are available. Fail if any screen is missing, errors, or shows console errors.

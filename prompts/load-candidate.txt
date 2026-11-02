@@ -1,0 +1,3 @@
+Load test the logged-in pages (api scenario, load profile) with 20 users for 3 minutes.
+Pass only if overall p95 latency stays under 1 second and the error rate is under 1%.
+List the 5 slowest endpoints with their p95.

@@ -1,0 +1,9 @@
+Test the Recruitment workflow. The test job is "Senior Software Tester" and the test candidate is "jack jackson". Only act on that job and that candidate.
+
+1. Log in as candidate. Open Find Jobs and apply: fill the form with synthetic values (experience "2 years", expected CTC "10 LPA", notice period 30 days) and attach the resume fixture. Check a success message and that the job appears under Applications with its status. Screenshot.
+   If the candidate has already applied to this job, note the existing status and continue if the job is redirecting to some other go back and apply to some other job do this till you are able apply to some job.
+2. Log in as jobCompanyAdmin. Open Applicants, find jack jackson for the job you applied too, shortlist them and assign an assessment. If the deadline/time fields can't be filled, stop and report blocked with what the form needs. Screenshot.
+3. Log in as candidate. Check the assigned assessment appears (notification or My Assessments), open it, attach the assessment fixture and submit. Screenshot.
+4. Log in as jobCompanyAdmin. Check the applicant's status reflects the submitted assessment.
+
+Do not schedule interviews. Record the exact status text at every step. Fail if the candidate doesn't appear for the employer, a status doesn't change, or any page shows an error.

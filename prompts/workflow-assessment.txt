@@ -1,0 +1,10 @@
+Test the Assessment review workflow end to end. Track ONE assessment the whole way: note its exact title/file name when uploaded and use it (with "within") to find it in every queue. Never act on any other record.
+
+1. Log in as candidate. Open My Assessments, upload an assessment using the assessment fixture, then Request for Review. Check its status. Screenshot.
+2. If a payment step appears, continue and  click Submit Request.
+3. Log in as superAdmin. Find it in Review Requests and give the initial approval / assign a reviewer. Screenshot.
+4. Log in as reviewerCompany. Open it under Assessment / Media, complete the review with synthetic QA values and submit. Screenshot.
+5. Log in as superAdmin. Open Review Results and give the final approval. Screenshot.
+6. Log in as candidate. Check the reviewed assessment is published under My Assessments.
+
+Record the exact status text at every step. Fail if the item is missing from a queue, a status doesn't change, or any page shows an error.
