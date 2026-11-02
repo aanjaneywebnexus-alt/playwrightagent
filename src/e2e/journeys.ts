@@ -126,6 +126,13 @@ function uploadedDocumentName(): string {
   return path.parse(fixture('TEST_DOCUMENT_FILE')).name;
 }
 
+// Queues list every request by the same test candidate, so later steps find this run's
+// request by its document instead. The queues cut long names short
+// ("QA-20261027095643-s26pj-..."), so match on the run tag without the "-document" suffix.
+function documentQueueKey(identifier: string): string {
+  return identifier.replace(/-document$/, '');
+}
+
 async function findSavedDocument(
   page: Page,
   identifier: string
@@ -218,6 +225,7 @@ export async function documentJourney(
     process.env.TEST_DOCUMENT_MATCH?.trim() ||
     `QA Education ${journey.runId}`;
   let savedDocumentIdentifier = '';
+  let documentKey = '';
 
   await journey.step(
     'candidate',
@@ -259,6 +267,7 @@ export async function documentJourney(
       savedDocumentIdentifier = titleWasSet
         ? generatedTitle
         : uploadedDocumentName();
+      documentKey = documentQueueKey(savedDocumentIdentifier);
       const record = await findSavedDocument(
         page,
         savedDocumentIdentifier
@@ -286,7 +295,7 @@ export async function documentJourney(
       await clickNamedControl(page, 'Apply Verification');
       await chooseNamedRowAction(
         page,
-        candidateKey(),
+        documentKey,
         'Apply'
       );
     }
@@ -299,7 +308,7 @@ export async function documentJourney(
       await clickNamedControl(page, 'Verification Requests');
       await chooseNamedRowAction(
         page,
-        candidateKey(),
+        documentKey,
         'Approve'
       );
     }
@@ -312,13 +321,13 @@ export async function documentJourney(
       await clickNamedControl(page, 'All Verifications');
       await chooseNamedRowAction(
         page,
-        candidateKey(),
+        documentKey,
         'Assign'
       );
       await chooseButton(page, 'Assign');
       await chooseNamedRowAction(
         page,
-        candidateKey(),
+        documentKey,
         'Verify Documents'
       );
       await chooseButton(page, 'Start verification');
@@ -355,7 +364,7 @@ export async function documentJourney(
       await clickNamedControl(page, 'Verification Cases');
       await chooseNamedRowAction(
         page,
-        candidateKey(),
+        documentKey,
         'Open case'
       );
       await chooseButton(page, 'Publish results');

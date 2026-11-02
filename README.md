@@ -188,7 +188,7 @@ Run `npm run data:generate` to create three valid synthetic PDFs and a 2-second 
 
 The `test:journeys` tests automatically prepare fixtures before execution; you no longer need to set `TEST_DOCUMENT_FILE`, `TEST_MEDIA_FILE`, `TEST_RESUME_FILE`, or `TEST_ASSESSMENT_FILE`. Individual TEST_* file paths still override generation. The generated document title (`TEST_DOCUMENT_MATCH`) must be set on the website's document form; that UI locator has not been recorded, so the runner stops rather than selecting another document.
 
-`TEST_CANDIDATE_MATCH`: when omitted, the runner tries to read one uniquely identifiable heading from the authenticated Candidate's `My Profile` page. If ambiguous, provide the label used in approval queues.
+`TEST_CANDIDATE_MATCH`: when omitted, the runner reads the candidate's display name from the account button shown on every logged-in page (e.g. "JJ jack jackson Candidate" gives "jack jackson"). If that fails, provide the name used in approval queues. The document-verification journey doesn't need it: it finds its own request in each queue by the uploaded document's run tag (e.g. `QA-20261027095643-s26pj`).
 
 `TEST_JOB_TITLE`: when omitted, the runner requires `TEST_JOB_PREFIX` and *exactly one* matching job card. It never selects an arbitrary listing or automatically creates a company job. The test job must already exist.
 

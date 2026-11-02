@@ -1,0 +1,10 @@
+node_modules/
+artifacts/
+playwright-report/
+test-results/
+fixtures/
+.ai-output/
+package-lock.json
+# Prose and command lists are hand-formatted.
+*.md
+*.txt

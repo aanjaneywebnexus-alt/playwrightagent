@@ -22,43 +22,20 @@ export async function discoverCandidateLabel(
     return configuredName;
   }
 
-  // 2. Look for a Full Name field.
-  const fullName = page.getByRole('textbox', {
-    name: /^full name$/i
+  // 2. Read it from the account button every logged-in page shows,
+  //    named "<initials> <display name> Candidate", e.g. "JJ jack jackson Candidate".
+  //    (The profile page shows the name as plain text; its fields only exist in edit mode.)
+  const accountButtons = page.getByRole('button', {
+    name: /^\S{1,3} .+ Candidate$/
   });
+  await accountButtons.first().waitFor({ timeout: 10000 }).catch(() => {});
 
-  if (await fullName.count() === 1) {
-    const value = (await fullName.inputValue()).trim();
-
-    if (value) {
-      process.env.TEST_CANDIDATE_MATCH = value;
+  for (const text of await accountButtons.allInnerTexts().catch(() => [])) {
+    const name = nameFromAccountButton(text);
+    if (name) {
+      process.env.TEST_CANDIDATE_MATCH = name;
       console.log('Candidate display name discovered');
-      return value;
-    }
-  }
-
-  // 3. Look for separate First Name and Last Name fields.
-  const firstName = page.getByRole('textbox', {
-    name: /^first name$/i
-  });
-
-  const lastName = page.getByRole('textbox', {
-    name: /^last name$/i
-  });
-
-  if (
-    (await firstName.count()) === 1 &&
-    (await lastName.count()) === 1
-  ) {
-    const first = (await firstName.inputValue()).trim();
-    const last = (await lastName.inputValue()).trim();
-
-    if (first && last) {
-      const displayName = `${first} ${last}`;
-
-      process.env.TEST_CANDIDATE_MATCH = displayName;
-      console.log('Candidate display name discovered');
-      return displayName;
+      return name;
     }
   }
 
@@ -68,6 +45,27 @@ export async function discoverCandidateLabel(
     'in .env to the exact name displayed in the ' +
     'Verifier verification queue.'
   );
+}
+
+/**
+ * "JJ jack jackson Candidate" -> "jack jackson". Only when the initials match the
+ * name's words, so another button that happens to end in "Candidate" is ignored.
+ */
+export function nameFromAccountButton(text: string): string | undefined {
+  const match = /^(\S{1,3}) (.+) Candidate$/.exec(
+    text.replace(/\s+/g, ' ').trim()
+  );
+  if (!match) return undefined;
+
+  const [, initials, name] = match;
+  const firstLetters = name
+    .split(' ')
+    .map(word => word[0])
+    .join('');
+
+  return firstLetters.toUpperCase().startsWith(initials.toUpperCase())
+    ? name
+    : undefined;
 }
 
 // -----------------------------------------------------

@@ -11,6 +11,9 @@
     "test:headed": "playwright test --headed",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
     "discover": "tsx src/cli/discover.ts",
     "ai:analyze": "tsx src/cli/ai-analyze.ts",
     "doctor": "tsx src/cli/doctor.ts",
@@ -75,14 +78,19 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.10.1",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.56.0",
     "@types/node": "^22.0",
     "@types/pngjs": "^6.0.5",
     "dotenv": "^17.2.0",
+    "eslint": "^10.14.0",
+    "globals": "^17.14.0",
     "pixelmatch": "^7.1.0",
     "pngjs": "^7.0.0",
+    "prettier": "^3.9.10",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.72.1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0"
