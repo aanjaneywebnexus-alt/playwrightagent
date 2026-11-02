@@ -36,30 +36,64 @@ const words: string[] = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (['--skillpassport', '--headed', '--no-open', '--allow-submit', '--no-login'].includes(a)) continue;
-  if (a === '--minutes') { minutes = Number(args[++i]); continue; }
-  if (a === '--role') { role = args[++i]; continue; }
-  if (a === '--focus') { focus = args[++i]; continue; }
-  if (a === '--device' || a === '--devices') { deviceSpec = args[++i]; continue; }
-  if (a === '--site-user') { cliAccount.user = args[++i]; continue; }
-  if (a === '--site-pass') { cliAccount.pass = args[++i]; continue; }
-  if (a === '--login-path') { cliAccount.loginPath = args[++i]; continue; }
+  if (a === '--minutes') {
+    minutes = Number(args[++i]);
+    continue;
+  }
+  if (a === '--role') {
+    role = args[++i];
+    continue;
+  }
+  if (a === '--focus') {
+    focus = args[++i];
+    continue;
+  }
+  if (a === '--device' || a === '--devices') {
+    deviceSpec = args[++i];
+    continue;
+  }
+  if (a === '--site-user') {
+    cliAccount.user = args[++i];
+    continue;
+  }
+  if (a === '--site-pass') {
+    cliAccount.pass = args[++i];
+    continue;
+  }
+  if (a === '--login-path') {
+    cliAccount.loginPath = args[++i];
+    continue;
+  }
   words.push(a);
 }
 // PowerShell: npm may have left these as "true" with the value among the loose words.
 role = recoverFlag(role, 'role', words, looksLike.role);
 deviceSpec = recoverFlag(deviceSpec, 'device', words, looksLike.device) ?? 'desktop';
 if (env('minutes') === 'true') minutes = Number(recoverFlag('true', 'minutes', words, looksLike.number));
-if (!Number.isFinite(minutes) || minutes < 1 || minutes > 60) { console.error('--minutes must be between 1 and 60.'); process.exit(2); }
+if (!Number.isFinite(minutes) || minutes < 1 || minutes > 60) {
+  console.error('--minutes must be between 1 and 60.');
+  process.exit(2);
+}
 const urlWord = words.find(w => /^https?:\/\//i.test(w) || /^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(w));
 if (!focus) focus = words.filter(w => w !== urlWord).join(' ') || undefined;
 if (!skillPassport && !urlWord) {
-  console.error('Usage: npm run hunt -- <url> [--minutes 10] [--focus "..."]   or   npm run hunt -- --skillpassport --role candidate');
+  console.error(
+    'Usage: npm run hunt -- <url> [--minutes 10] [--focus "..."]   or   npm run hunt -- --skillpassport --role candidate'
+  );
   process.exit(2);
 }
-if (role && !(role in roles)) { console.error(`Unknown role "${role}". Roles: ${Object.keys(roles).join(', ')}`); process.exit(2); }
-const site = skillPassport ? undefined : (/^https?:\/\//i.test(urlWord!) ? urlWord! : `https://${urlWord}`);
+if (role && !(role in roles)) {
+  console.error(`Unknown role "${role}". Roles: ${Object.keys(roles).join(', ')}`);
+  process.exit(2);
+}
+const site = skillPassport ? undefined : /^https?:\/\//i.test(urlWord!) ? urlWord! : `https://${urlWord}`;
 let account: SiteCredentials | undefined;
-try { account = site && !noLogin ? resolveCredentials(site, cliAccount) : undefined; } catch (e) { console.error((e as Error).message); process.exit(2); }
+try {
+  account = site && !noLogin ? resolveCredentials(site, cliAccount) : undefined;
+} catch (e) {
+  console.error((e as Error).message);
+  process.exit(2);
+}
 const device = resolveDevices(deviceSpec)[0];
 
 const brief = `BUG HUNT: exploratory testing for about ${minutes} minutes. You are not checking one feature. Explore and try to break things like a curious, careful tester, then report every defect you find.
@@ -78,22 +112,40 @@ Only hunt on sites you own or are authorized to test.\n`);
 
 try {
   const r = await runPromptTest(brief, {
-    site, headed, device: device.id, credentials: account, mode: 'hunt',
-    allowMutations: allowSubmit, minutes, maxSteps: Math.min(250, Math.round(minutes * 10))
+    site,
+    headed,
+    device: device.id,
+    credentials: account,
+    mode: 'hunt',
+    allowMutations: allowSubmit,
+    minutes,
+    maxSteps: Math.min(250, Math.round(minutes * 10))
   });
   const defects = r.checks.filter(c => !c.passed);
   console.log(`\n=== ${r.status.toUpperCase()} === ${r.summary}`);
   console.log(`${defects.length} defect(s) in ${r.checks.length} experiment(s):`);
   for (const c of defects) console.log(`  DEFECT  ${c.name} - ${c.evidence}`);
   const report = path.resolve(r.outputDir, 'report.html');
-  console.log(`\nReport: ${report}\nFile a defect in Jira: npm run jira ${r.runId}   (tokens in/out ${r.usage.input}/${r.usage.output})`);
+  console.log(
+    `\nReport: ${report}\nFile a defect in Jira: npm run jira ${r.runId}   (tokens in/out ${r.usage.input}/${r.usage.output})`
+  );
   if (autoOpen) {
-    const [cmd, a] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', report]] : process.platform === 'darwin' ? ['open', [report]] : ['xdg-open', [report]];
-    spawn(cmd, a, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    const [cmd, a] =
+      process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '""', report]]
+        : process.platform === 'darwin'
+          ? ['open', [report]]
+          : ['xdg-open', [report]];
+    spawn(cmd, a, { detached: true, stdio: 'ignore' })
+      .on('error', () => {})
+      .unref();
   }
   process.exitCode = r.status === 'passed' ? 0 : 1;
 } catch (e) {
-  if (e instanceof Anthropic.AuthenticationError) console.error('The Anthropic API rejected ANTHROPIC_API_KEY (401). Put a valid key in .env (npm run doctor checks it).');
+  if (e instanceof Anthropic.AuthenticationError)
+    console.error(
+      'The Anthropic API rejected ANTHROPIC_API_KEY (401). Put a valid key in .env (npm run doctor checks it).'
+    );
   else console.error((e as Error).message);
   process.exitCode = 1;
 }

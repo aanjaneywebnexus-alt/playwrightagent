@@ -7,11 +7,24 @@ import { setup as apiSetup, apiUsers, options as apiOptions } from './api.js';
 import { options as browserOptions, uiUsers } from './browser.js';
 
 const VISITOR_SHARE = Math.min(0.9, Math.max(0.1, Number(__ENV.LOAD_MIX_VISITORS || 0.3)));
-const scale = share => stagesFor().map(s => ({ ...s, target: Math.max(s.target ? 1 : 0, Math.round(s.target * share)) }));
+const scale = share =>
+  stagesFor().map(s => ({ ...s, target: Math.max(s.target ? 1 : 0, Math.round(s.target * share)) }));
 
 const scenarios = {
-  visitors: { executor: 'ramping-vus', startVUs: 0, stages: scale(VISITOR_SHARE), gracefulRampDown: '30s', exec: 'visitors' },
-  api_users: { executor: 'ramping-vus', startVUs: 0, stages: scale(1 - VISITOR_SHARE), gracefulRampDown: '30s', exec: 'apiUsers' }
+  visitors: {
+    executor: 'ramping-vus',
+    startVUs: 0,
+    stages: scale(VISITOR_SHARE),
+    gracefulRampDown: '30s',
+    exec: 'visitors'
+  },
+  api_users: {
+    executor: 'ramping-vus',
+    startVUs: 0,
+    stages: scale(1 - VISITOR_SHARE),
+    gracefulRampDown: '30s',
+    exec: 'apiUsers'
+  }
 };
 if (__ENV.LOAD_INCLUDE_BROWSER === 'true') scenarios.ui = browserOptions.scenarios.ui;
 

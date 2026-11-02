@@ -10,7 +10,13 @@ const runs = await rebuildRegister();
 const page = path.resolve(REGISTER_DIR, 'index.html');
 console.log(`Request problems from ${runs} run(s): ${page}`);
 if (!npmOff('open', process.argv.slice(2))) {
-  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', page]]
-    : process.platform === 'darwin' ? ['open', [page]] : ['xdg-open', [page]];
-  spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+  const [cmd, args] =
+    process.platform === 'win32'
+      ? ['cmd', ['/c', 'start', '""', page]]
+      : process.platform === 'darwin'
+        ? ['open', [page]]
+        : ['xdg-open', [page]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore' })
+    .on('error', () => {})
+    .unref();
 }

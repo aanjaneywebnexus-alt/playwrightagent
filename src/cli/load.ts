@@ -3,7 +3,15 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { autoFile } from '../jira/file-run.js';
-import { formatLoadResult, loadTargets, PROFILES, runLoadTest, SCENARIOS, type Profile, type Scenario } from '../load/run.js';
+import {
+  formatLoadResult,
+  loadTargets,
+  PROFILES,
+  runLoadTest,
+  SCENARIOS,
+  type Profile,
+  type Scenario
+} from '../load/run.js';
 import { confirmProduction } from '../config.js';
 
 // Usage:
@@ -13,7 +21,10 @@ import { confirmProduction } from '../config.js';
 //   npm run load -- list
 
 const args = process.argv.slice(2);
-const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined; };
+const flag = (name: string) => {
+  const i = args.indexOf(name);
+  return i >= 0 ? args.splice(i, 2)[1] : undefined;
+};
 // npm in PowerShell turns --vus 20 etc. into npm_config_* variables instead of passing them.
 const vus = flag('--vus') ?? process.env.npm_config_vus;
 const duration = flag('--duration') ?? process.env.npm_config_duration;
@@ -34,7 +45,12 @@ for (const target of loadTargets()) {
 }
 
 try {
-  const r = await runLoadTest({ scenario: scenario as Scenario, profile: profile as Profile, vus: vus ? Number(vus) : undefined, duration });
+  const r = await runLoadTest({
+    scenario: scenario as Scenario,
+    profile: profile as Profile,
+    vus: vus ? Number(vus) : undefined,
+    duration
+  });
   console.log('\n' + formatLoadResult(r));
   await autoFile(r);
   const dashboard = path.resolve(r.outputDir, 'dashboard.html');
@@ -42,8 +58,15 @@ try {
   if (existsSync(dashboard)) {
     console.log(`Charts: ${dashboard}`);
     if (!noOpen) {
-      const [cmd, a] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', dashboard]] : process.platform === 'darwin' ? ['open', [dashboard]] : ['xdg-open', [dashboard]];
-      spawn(cmd, a, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+      const [cmd, a] =
+        process.platform === 'win32'
+          ? ['cmd', ['/c', 'start', '""', dashboard]]
+          : process.platform === 'darwin'
+            ? ['open', [dashboard]]
+            : ['xdg-open', [dashboard]];
+      spawn(cmd, a, { detached: true, stdio: 'ignore' })
+        .on('error', () => {})
+        .unref();
     }
   }
   process.exitCode = r.status === 'passed' ? 0 : 1;

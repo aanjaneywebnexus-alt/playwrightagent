@@ -24,7 +24,9 @@ test.describe('Input validation', () => {
       const token = await tokenFor(request, 'candidate');
       test.skip(!token, 'candidate could not log in');
       const { res } = await timedGet(request, path, bearer(token!));
-      expect(res.status(), `server error on bad input: ${await res.text().then(t => t.slice(0, 200))}`).toBeLessThan(500);
+      expect(res.status(), `server error on bad input: ${await res.text().then(t => t.slice(0, 200))}`).toBeLessThan(
+        500
+      );
       expect(res.status()).toBe(expected);
       const body = await expectErrorBody(res);
       expect(JSON.stringify(body), 'error must not echo the raw script back').not.toContain('<script>');

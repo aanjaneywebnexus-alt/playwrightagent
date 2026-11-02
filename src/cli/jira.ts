@@ -18,13 +18,19 @@ const ref = args.find(a => !a.startsWith('--')) || 'latest';
 try {
   if (ref === 'check') {
     const cfg = jiraConfig();
-    if (!cfg) throw new Error('Jira is not configured: set JIRA_BASE_URL, JIRA_PROJECT_KEY and JIRA_API_TOKEN (plus JIRA_EMAIL for Jira Cloud) in .env.');
+    if (!cfg)
+      throw new Error(
+        'Jira is not configured: set JIRA_BASE_URL, JIRA_PROJECT_KEY and JIRA_API_TOKEN (plus JIRA_EMAIL for Jira Cloud) in .env.'
+      );
     const info = await whoAmI(cfg);
-    console.log(`Connected to ${cfg.baseUrl} (${cfg.cloud ? 'Jira Cloud' : 'Jira Server/Data Center'}) as ${info.user}`);
+    console.log(
+      `Connected to ${cfg.baseUrl} (${cfg.cloud ? 'Jira Cloud' : 'Jira Server/Data Center'}) as ${info.user}`
+    );
     console.log(`Project: ${info.project}`);
     if (info.issueTypes.length) {
       console.log(`Issue types: ${info.issueTypes.join(', ')}`);
-      if (!info.issueTypes.includes(cfg.issueType)) console.log(`WARNING: JIRA_ISSUE_TYPE="${cfg.issueType}" is not one of these; set it to one that is.`);
+      if (!info.issueTypes.includes(cfg.issueType))
+        console.log(`WARNING: JIRA_ISSUE_TYPE="${cfg.issueType}" is not one of these; set it to one that is.`);
     }
   } else {
     const dir = resolveRunDir(ref);

@@ -7,15 +7,21 @@ import { apiLogin, credentials, ROLE_PREFIX } from './lib/auth.js';
 
 // Logins per second. Smoke is 1/s for 20s; other profiles use LOAD_LOGIN_RATE (default 2),
 // never above LOAD_LOGIN_MAX_RATE (default 10).
-const RATE = PROFILE === 'smoke' ? 1 : Math.min(Number(__ENV.LOAD_LOGIN_RATE || 2), Number(__ENV.LOAD_LOGIN_MAX_RATE || 10));
+const RATE =
+  PROFILE === 'smoke' ? 1 : Math.min(Number(__ENV.LOAD_LOGIN_RATE || 2), Number(__ENV.LOAD_LOGIN_MAX_RATE || 10));
 const DURATION = __ENV.LOAD_DURATION || (PROFILE === 'smoke' ? '20s' : '1m');
 const ROLES = Object.keys(ROLE_PREFIX).filter(r => credentials(r));
 
 export const options = {
   scenarios: {
     logins: {
-      executor: 'constant-arrival-rate', rate: RATE, timeUnit: '1s', duration: DURATION,
-      preAllocatedVUs: Math.max(2, RATE * 2), maxVUs: Math.max(4, RATE * 5), exec: 'logins'
+      executor: 'constant-arrival-rate',
+      rate: RATE,
+      timeUnit: '1s',
+      duration: DURATION,
+      preAllocatedVUs: Math.max(2, RATE * 2),
+      maxVUs: Math.max(4, RATE * 5),
+      exec: 'logins'
     }
   },
   thresholds: {

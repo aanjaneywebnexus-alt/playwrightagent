@@ -12,8 +12,8 @@ function ms(name: string, fallback: number): number {
   const value = Number(raw);
   return raw && Number.isFinite(value) && value >= 0 ? value : fallback;
 }
-const pace = ms('WATCH_PACE_MS', 700);            // pause on each element before acting on it
-const typeDelay = ms('WATCH_TYPE_DELAY_MS', 70);   // delay between keystrokes
+const pace = ms('WATCH_PACE_MS', 700); // pause on each element before acting on it
+const typeDelay = ms('WATCH_TYPE_DELAY_MS', 70); // delay between keystrokes
 const stepPause = ms('WATCH_STEP_PAUSE_MS', 1500); // pause after each workflow step to see the result
 
 // Plain JavaScript text, injected into every page: cursor, click pulse and step banner.
@@ -59,19 +59,39 @@ async function approach(locator: Locator): Promise<void> {
   await locator.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
   const box = await locator.boundingBox({ timeout: 1_000 }).catch(() => null);
   if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 25 }).catch(() => {});
-  await locator.evaluate((el, hold) => {
-    const node = el as HTMLElement, outline = node.style.outline, offset = node.style.outlineOffset;
-    node.style.outline = '3px solid #ff4040';
-    node.style.outlineOffset = '2px';
-    setTimeout(() => { node.style.outline = outline; node.style.outlineOffset = offset; }, hold);
-  }, pace + 500, { timeout: 1_000 }).catch(() => {});
+  await locator
+    .evaluate(
+      (el, hold) => {
+        const node = el as HTMLElement,
+          outline = node.style.outline,
+          offset = node.style.outlineOffset;
+        node.style.outline = '3px solid #ff4040';
+        node.style.outlineOffset = '2px';
+        setTimeout(() => {
+          node.style.outline = outline;
+          node.style.outlineOffset = offset;
+        }, hold);
+      },
+      pace + 500,
+      { timeout: 1_000 }
+    )
+    .catch(() => {});
   await page.waitForTimeout(pace);
 }
 
 // Patched once per worker: every Locator shares one prototype, so this covers all scripted
 // actions (journeys, recorded runner, login, discovery helpers) without touching each call site.
 function patchLocator(proto: Record<string, any>): void {
-  for (const name of ['click', 'dblclick', 'check', 'uncheck', 'setChecked', 'selectOption', 'setInputFiles', 'press']) {
+  for (const name of [
+    'click',
+    'dblclick',
+    'check',
+    'uncheck',
+    'setChecked',
+    'selectOption',
+    'setInputFiles',
+    'press'
+  ]) {
     const real = proto[name];
     proto[name] = async function (this: Locator, ...args: unknown[]) {
       await approach(this);
@@ -81,11 +101,18 @@ function patchLocator(proto: Record<string, any>): void {
   const realFill = proto.fill;
   proto.fill = async function (this: Locator, value: string, options?: { timeout?: number }) {
     await approach(this);
-    const kind = await this.evaluate(el => el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase(), undefined, { timeout: 1_000 }).catch(() => '');
+    const kind = await this.evaluate(
+      el => (el instanceof HTMLInputElement ? el.type : el.tagName.toLowerCase()),
+      undefined,
+      { timeout: 1_000 }
+    ).catch(() => '');
     if (!value || !TYPEABLE.has(kind)) return realFill.call(this, value, options);
     await realFill.call(this, '', options);
     // Cap long values at about 3 seconds of typing.
-    await this.pressSequentially(value, { delay: Math.min(typeDelay, 3_000 / value.length), timeout: options?.timeout });
+    await this.pressSequentially(value, {
+      delay: Math.min(typeDelay, 3_000 / value.length),
+      timeout: options?.timeout
+    });
   };
 }
 
@@ -108,10 +135,16 @@ export async function watchPage(page: Page): Promise<void> {
 export async function announce(page: Page, text: string): Promise<void> {
   if (!watching) return;
   await page.bringToFront().catch(() => {});
-  await page.evaluate(t => {
-    try { sessionStorage.setItem('__qaStep', t); } catch { /* storage blocked */ }
-    (window as any).__qaSetStep?.(t);
-  }, text).catch(() => {});
+  await page
+    .evaluate(t => {
+      try {
+        sessionStorage.setItem('__qaStep', t);
+      } catch {
+        /* storage blocked */
+      }
+      (window as any).__qaSetStep?.(t);
+    }, text)
+    .catch(() => {});
 }
 
 // Hold on the result of a step before the screenshot and the next step.

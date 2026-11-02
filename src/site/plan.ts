@@ -31,7 +31,12 @@ export type SiteDigest = {
   description: string;
   headings: string[];
   links: { text: string; path: string }[];
-  forms: { name: string; method: string; fields: { type: string; label: string; required: boolean }[]; buttons: string[] }[];
+  forms: {
+    name: string;
+    method: string;
+    fields: { type: string; label: string; required: boolean }[];
+    buttons: string[];
+  }[];
   looseFields: { type: string; label: string }[];
   buttons: string[];
   uiProblems: string[];
@@ -60,9 +65,27 @@ export type SitePlan = {
 };
 
 /** What one SkillPassport role sees right after logging in. */
-export type RoleView = { role: Role; ok: boolean; message: string; digest?: SiteDigest; screenshot?: Buffer; pages?: PageSummary[] };
+export type RoleView = {
+  role: Role;
+  ok: boolean;
+  message: string;
+  digest?: SiteDigest;
+  screenshot?: Buffer;
+  pages?: PageSummary[];
+};
 
-export const CATEGORIES = ['functional', 'navigation', 'forms', 'search', 'content', 'ui-layout', 'responsive', 'accessibility', 'error-handling', 'performance'];
+export const CATEGORIES = [
+  'functional',
+  'navigation',
+  'forms',
+  'search',
+  'content',
+  'ui-layout',
+  'responsive',
+  'accessibility',
+  'error-handling',
+  'performance'
+];
 
 // Runs inside the page. Kept as plain JavaScript text: functions compiled by tsx
 // get a __name() helper that doesn't exist in the browser.
@@ -107,43 +130,89 @@ const DIGEST_SCRIPT = String.raw`function () {
   };
 }`;
 
-export type LoginResult = { ok: boolean; message: string; digest?: SiteDigest; screenshot?: Buffer; pages?: PageSummary[] };
+export type LoginResult = {
+  ok: boolean;
+  message: string;
+  digest?: SiteDigest;
+  screenshot?: Buffer;
+  pages?: PageSummary[];
+};
 
 /** A deeper page found by following links (e2e mode): enough to plan a journey through it, no screenshot. */
-export type PageSummary = { path: string; title: string; headings: string[]; forms: SiteDigest['forms']; looseFields: SiteDigest['looseFields']; buttons: string[] };
+export type PageSummary = {
+  path: string;
+  title: string;
+  headings: string[];
+  forms: SiteDigest['forms'];
+  looseFields: SiteDigest['looseFields'];
+  buttons: string[];
+};
 
 // Never follow links that would log out or change something while exploring.
-const SKIP_LINK = /\b(log ?out|sign ?out|logoff|delete|remove|unsubscribe|deactivate|cancel|approve|reject|withdraw|archive|checkout|pay|purchase|submit)\b/i;
+const SKIP_LINK =
+  /\b(log ?out|sign ?out|logoff|delete|remove|unsubscribe|deactivate|cancel|approve|reject|withdraw|archive|checkout|pay|purchase|submit)\b/i;
 const SKIP_FILE = /\.(pdf|zip|rar|7z|gz|docx?|xlsx?|pptx?|csv|jpe?g|png|gif|svg|webp|mp4|mp3|mov|exe|dmg|apk)$/i;
 
 /** Follow same-site links from a page (breadth-first) and summarise up to `max` more pages. */
 async function followLinks(page: Page, from: SiteDigest, max: number): Promise<PageSummary[]> {
   const seen = new Set([new URL(from.finalUrl).pathname]);
-  const queue = from.links.filter(l => !SKIP_LINK.test(l.text) && !SKIP_LINK.test(l.path) && !SKIP_FILE.test(l.path)).map(l => l.path);
+  const queue = from.links
+    .filter(l => !SKIP_LINK.test(l.text) && !SKIP_LINK.test(l.path) && !SKIP_FILE.test(l.path))
+    .map(l => l.path);
   const out: PageSummary[] = [];
   while (queue.length && out.length < max) {
     const p = queue.shift()!;
     const key = p.split(/[?#]/)[0];
     if (seen.has(key)) continue;
     seen.add(key);
-    const resp = await page.goto(new URL(p, from.origin).href, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => null);
+    const resp = await page
+      .goto(new URL(p, from.origin).href, { waitUntil: 'domcontentloaded', timeout: 20_000 })
+      .catch(() => null);
     if (!resp || resp.status() >= 400 || new URL(page.url()).origin !== from.origin) continue;
     await page.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => {});
-    const d = await page.evaluate(`(${DIGEST_SCRIPT})()`).catch(() => null) as Omit<SiteDigest, 'requestedUrl' | 'finalUrl' | 'origin' | 'httpStatus' | 'uiProblems'> | null;
+    const d = (await page.evaluate(`(${DIGEST_SCRIPT})()`).catch(() => null)) as Omit<
+      SiteDigest,
+      'requestedUrl' | 'finalUrl' | 'origin' | 'httpStatus' | 'uiProblems'
+    > | null;
     if (!d) continue;
-    out.push({ path: p, title: d.title, headings: d.headings.slice(0, 10), forms: d.forms, looseFields: d.looseFields, buttons: d.buttons.slice(0, 20) });
-    for (const l of d.links) if (!SKIP_LINK.test(l.text) && !SKIP_LINK.test(l.path) && !SKIP_FILE.test(l.path)) queue.push(l.path);
+    out.push({
+      path: p,
+      title: d.title,
+      headings: d.headings.slice(0, 10),
+      forms: d.forms,
+      looseFields: d.looseFields,
+      buttons: d.buttons.slice(0, 20)
+    });
+    for (const l of d.links)
+      if (!SKIP_LINK.test(l.text) && !SKIP_LINK.test(l.path) && !SKIP_FILE.test(l.path)) queue.push(l.path);
   }
   return out;
 }
 
-async function describePage(page: Page, requestedUrl: string, httpStatus: number | null): Promise<{ digest: SiteDigest; screenshot: Buffer }> {
+async function describePage(
+  page: Page,
+  requestedUrl: string,
+  httpStatus: number | null
+): Promise<{ digest: SiteDigest; screenshot: Buffer }> {
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
-  const found = await page.evaluate(`(${DIGEST_SCRIPT})()`) as Omit<SiteDigest, 'requestedUrl' | 'finalUrl' | 'origin' | 'httpStatus' | 'uiProblems'>;
+  const found = (await page.evaluate(`(${DIGEST_SCRIPT})()`)) as Omit<
+    SiteDigest,
+    'requestedUrl' | 'finalUrl' | 'origin' | 'httpStatus' | 'uiProblems'
+  >;
   const uiProblems = (await findUiIssues(page)).map(i => `[${i.kind}] ${i.message}`);
   const screenshot = await page.screenshot({ type: 'jpeg', quality: 70 });
   const final = new URL(page.url());
-  return { digest: { requestedUrl, finalUrl: final.origin + final.pathname, origin: final.origin, httpStatus, ...found, uiProblems }, screenshot };
+  return {
+    digest: {
+      requestedUrl,
+      finalUrl: final.origin + final.pathname,
+      origin: final.origin,
+      httpStatus,
+      ...found,
+      uiProblems
+    },
+    screenshot
+  };
 }
 
 /**
@@ -151,7 +220,12 @@ async function describePage(page: Page, requestedUrl: string, httpStatus: number
  * behind the login. With `deeper` > 0 (e2e mode), also summarise that many more pages on each side
  * by following links, so the planner can plan journeys through them.
  */
-export async function exploreSite(url: string, deviceId = 'desktop', creds?: SiteCredentials, deeper = 0): Promise<{ digest: SiteDigest; screenshot: Buffer; login?: LoginResult; pages?: PageSummary[] }> {
+export async function exploreSite(
+  url: string,
+  deviceId = 'desktop',
+  creds?: SiteCredentials,
+  deeper = 0
+): Promise<{ digest: SiteDigest; screenshot: Buffer; login?: LoginResult; pages?: PageSummary[] }> {
   const device = resolveDevices(deviceId)[0];
   const browser = await chromium.launch();
   try {
@@ -173,26 +247,33 @@ export async function exploreSite(url: string, deviceId = 'desktop', creds?: Sit
 }
 
 /** SkillPassport: log in as each role (in parallel, one browser context each) and record its home page. */
-export async function exploreRoles(url: string, roleList: Role[], deviceId = 'desktop', deeper = 0): Promise<RoleView[]> {
+export async function exploreRoles(
+  url: string,
+  roleList: Role[],
+  deviceId = 'desktop',
+  deeper = 0
+): Promise<RoleView[]> {
   const device = resolveDevices(deviceId)[0];
   const browser = await chromium.launch();
   try {
-    return await Promise.all(roleList.map(async (role): Promise<RoleView> => {
-      const creds = credentialsFor(role);
-      if (!creds) return { role, ok: false, message: 'no credentials in .env' };
-      const context = await browser.newContext({ ...device.context });
-      try {
-        const page = await context.newPage();
-        await login(page, creds.email, creds.password);
-        const view = await describePage(page, page.url(), null);
-        const pages = deeper ? await followLinks(page, view.digest, deeper) : undefined;
-        return { role, ok: true, message: `logged in, at ${view.digest.finalUrl}`, ...view, pages };
-      } catch (e) {
-        return { role, ok: false, message: (e as Error).message.split('\n')[0] };
-      } finally {
-        await context.close().catch(() => {});
-      }
-    }));
+    return await Promise.all(
+      roleList.map(async (role): Promise<RoleView> => {
+        const creds = credentialsFor(role);
+        if (!creds) return { role, ok: false, message: 'no credentials in .env' };
+        const context = await browser.newContext({ ...device.context });
+        try {
+          const page = await context.newPage();
+          await login(page, creds.email, creds.password);
+          const view = await describePage(page, page.url(), null);
+          const pages = deeper ? await followLinks(page, view.digest, deeper) : undefined;
+          return { role, ok: true, message: `logged in, at ${view.digest.finalUrl}`, ...view, pages };
+        } catch (e) {
+          return { role, ok: false, message: (e as Error).message.split('\n')[0] };
+        } finally {
+          await context.close().catch(() => {});
+        }
+      })
+    );
   } finally {
     await browser.close().catch(() => {});
   }
@@ -210,7 +291,17 @@ const PLAN_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['id', 'title', 'category', 'priority', 'startPath', 'steps', 'expected', 'needsDataChange', 'startLoggedIn'],
+        required: [
+          'id',
+          'title',
+          'category',
+          'priority',
+          'startPath',
+          'steps',
+          'expected',
+          'needsDataChange',
+          'startLoggedIn'
+        ],
         properties: {
           id: { type: 'string', description: 'TC-01, TC-02, ...' },
           title: { type: 'string' },
@@ -220,7 +311,10 @@ const PLAN_SCHEMA = {
           steps: { type: 'array', items: { type: 'string' } },
           expected: { type: 'array', items: { type: 'string' } },
           needsDataChange: { type: 'boolean' },
-          startLoggedIn: { type: 'boolean', description: 'Start this case logged in with the test account (only possible when one is available).' }
+          startLoggedIn: {
+            type: 'boolean',
+            description: 'Start this case logged in with the test account (only possible when one is available).'
+          }
         }
       }
     }
@@ -273,7 +367,14 @@ function planSchema(roleNames: string[]) {
         items: {
           ...item,
           required: [...item.required, 'role'],
-          properties: { ...item.properties, role: { type: 'string', enum: ['none', ...roleNames], description: 'Role the case runs as; "none" = logged out.' } }
+          properties: {
+            ...item.properties,
+            role: {
+              type: 'string',
+              enum: ['none', ...roleNames],
+              description: 'Role the case runs as; "none" = logged out.'
+            }
+          }
         }
       }
     }
@@ -281,7 +382,20 @@ function planSchema(roleNames: string[]) {
 }
 
 /** Turn a short request into a precise objective and concrete test cases. */
-export async function planTests(request: string, digest: SiteDigest, screenshot: Buffer, opts: { maxCases: number; allowSubmit: boolean; device: string; login?: LoginResult; roleViews?: RoleView[]; e2e?: boolean; pages?: PageSummary[] }): Promise<SitePlan> {
+export async function planTests(
+  request: string,
+  digest: SiteDigest,
+  screenshot: Buffer,
+  opts: {
+    maxCases: number;
+    allowSubmit: boolean;
+    device: string;
+    login?: LoginResult;
+    roleViews?: RoleView[];
+    e2e?: boolean;
+    pages?: PageSummary[];
+  }
+): Promise<SitePlan> {
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
     throw new Error('ANTHROPIC_API_KEY is not set. Create a key at https://console.anthropic.com and add it to .env.');
   }
@@ -294,39 +408,73 @@ export async function planTests(request: string, digest: SiteDigest, screenshot:
     `Data changes (submitting forms, creating or deleting things): ${opts.allowSubmit ? 'ALLOWED, with obviously synthetic QA values' : 'NOT allowed - read-only testing'}`,
     `Device the tests run on: ${resolveDevices(opts.device)[0].label}`,
     roleViews.length
-      ? `Roles: ${usable.length ? `these can log in: ${usable.map(v => v.role).join(', ')}` : 'none could log in, so plan public-page cases only (role "none")'}${roleViews.some(v => !v.ok) ? `; not available: ${roleViews.filter(v => !v.ok).map(v => `${v.role} (${v.message})`).join(', ')}` : ''}`
+      ? `Roles: ${usable.length ? `these can log in: ${usable.map(v => v.role).join(', ')}` : 'none could log in, so plan public-page cases only (role "none")'}${
+          roleViews.some(v => !v.ok)
+            ? `; not available: ${roleViews
+                .filter(v => !v.ok)
+                .map(v => `${v.role} (${v.message})`)
+                .join(', ')}`
+            : ''
+        }`
       : `Test account: ${!opts.login ? 'none available' : opts.login.ok ? 'available; logging in worked' : `available, but the automatic login failed (${opts.login.message}), so plan public-page cases only and set startLoggedIn false`}`,
     `Landing page description (JSON; first screenshot):\n${JSON.stringify(digest, null, 1)}`,
-    ...(opts.login?.digest ? [`First page after logging in (JSON; second screenshot):\n${JSON.stringify(opts.login.digest, null, 1)}`] : []),
-    ...usable.map((v, i) => `Home page of role ${v.role} (JSON; screenshot ${i + 2}):\n${JSON.stringify(v.digest, null, 1)}`),
+    ...(opts.login?.digest
+      ? [`First page after logging in (JSON; second screenshot):\n${JSON.stringify(opts.login.digest, null, 1)}`]
+      : []),
+    ...usable.map(
+      (v, i) => `Home page of role ${v.role} (JSON; screenshot ${i + 2}):\n${JSON.stringify(v.digest, null, 1)}`
+    ),
     ...(opts.pages?.length ? [`Deeper public pages (JSON, no screenshots):\n${JSON.stringify(opts.pages)}`] : []),
-    ...(opts.login?.pages?.length ? [`Deeper pages behind the login (JSON, no screenshots):\n${JSON.stringify(opts.login.pages)}`] : []),
-    ...usable.filter(v => v.pages?.length).map(v => `Deeper pages of role ${v.role} (JSON, no screenshots):\n${JSON.stringify(v.pages)}`)
+    ...(opts.login?.pages?.length
+      ? [`Deeper pages behind the login (JSON, no screenshots):\n${JSON.stringify(opts.login.pages)}`]
+      : []),
+    ...usable
+      .filter(v => v.pages?.length)
+      .map(v => `Deeper pages of role ${v.role} (JSON, no screenshots):\n${JSON.stringify(v.pages)}`)
   ].join('\n\n');
-  const system = PLANNER_SYSTEM + (roleViews.length ? ROLES_SYSTEM : '') + (opts.e2e ? E2E_SYSTEM + (roleViews.length ? E2E_ROLES_SYSTEM : '') : '');
-  const images = [screenshot, ...(opts.login?.screenshot ? [opts.login.screenshot] : []), ...usable.map(v => v.screenshot!)];
+  const system =
+    PLANNER_SYSTEM +
+    (roleViews.length ? ROLES_SYSTEM : '') +
+    (opts.e2e ? E2E_SYSTEM + (roleViews.length ? E2E_ROLES_SYSTEM : '') : '');
+  const images = [
+    screenshot,
+    ...(opts.login?.screenshot ? [opts.login.screenshot] : []),
+    ...usable.map(v => v.screenshot!)
+  ];
 
   const response = await client.beta.messages.create({
     model: MODEL,
     max_tokens: 16000,
     ...fallbackParams(MODEL),
-    output_config: { effort: PLAN_EFFORT, format: { type: 'json_schema', schema: planSchema(usable.map(v => v.role)) } },
+    output_config: {
+      effort: PLAN_EFFORT,
+      format: { type: 'json_schema', schema: planSchema(usable.map(v => v.role)) }
+    },
     system,
-    messages: [{
-      role: 'user',
-      content: [
-        ...images.map(img => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: img.toString('base64') } })),
-        { type: 'text', text }
-      ]
-    }]
+    messages: [
+      {
+        role: 'user',
+        content: [
+          ...images.map(img => ({
+            type: 'image' as const,
+            source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: img.toString('base64') }
+          })),
+          { type: 'text', text }
+        ]
+      }
+    ]
   } as Anthropic.Beta.MessageCreateParamsNonStreaming);
 
-  if (response.stop_reason === 'refusal') throw new Error(`The planner declined this request (${response.stop_details?.category ?? 'no category'}).`);
-  if (response.stop_reason === 'max_tokens') throw new Error('The test plan was cut off at max_tokens; ask for fewer cases with --cases.');
+  if (response.stop_reason === 'refusal')
+    throw new Error(`The planner declined this request (${response.stop_details?.category ?? 'no category'}).`);
+  if (response.stop_reason === 'max_tokens')
+    throw new Error('The test plan was cut off at max_tokens; ask for fewer cases with --cases.');
   const body = response.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text ?? '';
   const plan = JSON.parse(body) as Omit<SitePlan, 'usage'>;
   // Without a working login no case can start logged in.
-  const testCases = plan.testCases.slice(0, opts.maxCases).map(tc => ({ ...tc, startLoggedIn: tc.startLoggedIn && !!opts.login?.ok }));
+  const testCases = plan.testCases
+    .slice(0, opts.maxCases)
+    .map(tc => ({ ...tc, startLoggedIn: tc.startLoggedIn && !!opts.login?.ok }));
   const usage = { input: response.usage.input_tokens, output: response.usage.output_tokens };
   return { ...plan, testCases, usage, cost: costOf(MODEL, { ...usage, cacheRead: 0 }) };
 }
@@ -334,7 +482,11 @@ export async function planTests(request: string, digest: SiteDigest, screenshot:
 /** The instruction one test case gives the prompt agent. */
 export function casePrompt(plan: SitePlan, tc: TestCase, e2e = false): string {
   return [
-    ...(e2e ? ['This is an END-TO-END journey: do every step in order, check each intermediate state, and verify the final outcome where a user would see it. If a step fails, say where the journey broke and report the steps after it as not done. If data was created, do the cleanup steps even when a later check failed.'] : []),
+    ...(e2e
+      ? [
+          'This is an END-TO-END journey: do every step in order, check each intermediate state, and verify the final outcome where a user would see it. If a step fails, say where the journey broke and report the steps after it as not done. If data was created, do the cleanup steps even when a later check failed.'
+        ]
+      : []),
     `Test case ${tc.id} (${tc.category}, ${tc.priority} priority): ${tc.title}`,
     `Overall objective this case belongs to: ${plan.improvedPrompt}`,
     `Start page: ${tc.startPath}`,

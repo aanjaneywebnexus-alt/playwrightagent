@@ -15,7 +15,13 @@ await writeIndex();
 const index = path.resolve(RUNS_DIR, 'index.html');
 console.log(`Prompt run index: ${index}`);
 if (!process.argv.includes('--no-open')) {
-  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', index]]
-    : process.platform === 'darwin' ? ['open', [index]] : ['xdg-open', [index]];
-  spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+  const [cmd, args] =
+    process.platform === 'win32'
+      ? ['cmd', ['/c', 'start', '""', index]]
+      : process.platform === 'darwin'
+        ? ['open', [index]]
+        : ['xdg-open', [index]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore' })
+    .on('error', () => {})
+    .unref();
 }

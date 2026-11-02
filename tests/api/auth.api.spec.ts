@@ -5,7 +5,11 @@ import { API_ROLES, API_URL, bearer, deviceIdFor, expectErrorBody, timedGet, tok
 
 // POST /auth/login and GET /auth/me. Wrong-credential cases use an email that
 // doesn't exist, so the suite can never lock out a real test account.
-const UNKNOWN_USER = { email: 'qa-nonexistent-user@example.test', password: 'Wrong-Passw0rd!', deviceId: deviceIdFor('unknown') };
+const UNKNOWN_USER = {
+  email: 'qa-nonexistent-user@example.test',
+  password: 'Wrong-Passw0rd!',
+  deviceId: deviceIdFor('unknown')
+};
 
 test.describe('Auth API', () => {
   test.skip(!authAllowed(), 'Set ENABLE_AUTH_TESTS=true and HOSTED_TEST_ENV_APPROVED=true');
@@ -42,16 +46,23 @@ test.describe('Auth API', () => {
   });
 
   test('login with an invalid deviceId returns 422', async ({ request }) => {
-    const res = await request.post(`${API_URL}/auth/login`, { data: { ...UNKNOWN_USER, deviceId: 'not-a-uuid' }, failOnStatusCode: false });
+    const res = await request.post(`${API_URL}/auth/login`, {
+      data: { ...UNKNOWN_USER, deviceId: 'not-a-uuid' },
+      failOnStatusCode: false
+    });
     expect(res.status()).toBe(422);
     await expectErrorBody(res, 'VALIDATION_ERROR');
   });
 
   test('login with malformed JSON returns a 4xx client error, not a server error', async ({ request }) => {
     const res = await request.post(`${API_URL}/auth/login`, {
-      headers: { 'Content-Type': 'application/json' }, data: '{not valid json', failOnStatusCode: false
+      headers: { 'Content-Type': 'application/json' },
+      data: '{not valid json',
+      failOnStatusCode: false
     });
-    expect(res.status(), 'malformed request body is the client\'s fault: expected 400, not 5xx').toBeGreaterThanOrEqual(400);
+    expect(res.status(), "malformed request body is the client's fault: expected 400, not 5xx").toBeGreaterThanOrEqual(
+      400
+    );
     expect(res.status()).toBeLessThan(500);
     await expectErrorBody(res);
   });
@@ -63,7 +74,8 @@ test.describe('Auth API', () => {
   });
 
   test('/auth/me with a forged token returns 401', async ({ request }) => {
-    const forged = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhdHRhY2tlciIsInJvbGUiOiJzdXBlci1hZG1pbiJ9.invalidsignature';
+    const forged =
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhdHRhY2tlciIsInJvbGUiOiJzdXBlci1hZG1pbiJ9.invalidsignature';
     const { res } = await timedGet(request, '/auth/me', bearer(forged));
     expect(res.status()).toBe(401);
     await expectErrorBody(res, 'UNAUTHORIZED');

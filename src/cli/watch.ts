@@ -13,4 +13,6 @@ const child = spawn(process.execPath, [cli, 'test', ...args, '--workers=1'], {
   stdio: 'inherit',
   env: { ...process.env, WATCH: 'true' }
 });
-child.on('exit', code => { process.exitCode = code ?? 1; });
+child.on('exit', code => {
+  process.exitCode = code ?? 1;
+});

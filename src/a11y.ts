@@ -28,7 +28,13 @@ export async function findA11yIssues(page: Page): Promise<UiIssue[]> {
     for (const node of v.nodes.slice(0, 10)) {
       // Targets inside iframes or shadow roots are nested arrays; those aren't outlined.
       const selector = node.target.length === 1 && typeof node.target[0] === 'string' ? node.target[0] : null;
-      const box = selector ? await page.locator(selector).first().boundingBox({ timeout: 1_000 }).catch(() => null) : null;
+      const box = selector
+        ? await page
+            .locator(selector)
+            .first()
+            .boundingBox({ timeout: 1_000 })
+            .catch(() => null)
+        : null;
       if (box) rects.push({ x: box.x + scroll.x, y: box.y + scroll.y, width: box.width, height: box.height });
     }
     const example = v.nodes[0]?.html.replace(/\s+/g, ' ').slice(0, 90) ?? '';

@@ -34,7 +34,8 @@ const ABSENT_SETTLE_MS = 1_500;
 const POLL_MS = 250;
 
 // Same containers as click's "within" (src/replay.ts), so the agent scopes checks the way it scopes clicks.
-const CONTAINERS = '[role=row], tr, [role=dialog], dialog, [role=region], section, li, article, [role=listitem], [role=group], form, [role=list], ul, ol, table, main';
+const CONTAINERS =
+  '[role=row], tr, [role=dialog], dialog, [role=region], section, li, article, [role=listitem], [role=group], form, [role=list], ul, ol, table, main';
 
 /** The innermost containers holding `within` (not every ancestor up to <main>), or the whole page. */
 function scope(page: Page, within: string | null): Page | Locator {
@@ -45,7 +46,9 @@ function scope(page: Page, within: string | null): Page | Locator {
 
 function items(page: Page, v: VerifyInput): Locator {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return scope(page, v.within).getByRole(v.role as any, v.name ? { name: v.name } : {}).filter({ visible: true });
+  return scope(page, v.within)
+    .getByRole(v.role as any, v.name ? { name: v.name } : {})
+    .filter({ visible: true });
 }
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -76,7 +79,8 @@ async function describeScope(page: Page, within: string | null): Promise<string>
   const n = await box.count();
   if (!n) return ` within "${within}" (no container holds that text, so nothing was found)`;
   const what = await box.first().evaluate(el => {
-    const name = el.getAttribute('aria-label') || el.querySelector('h1,h2,h3,h4,legend,caption')?.textContent?.trim() || '';
+    const name =
+      el.getAttribute('aria-label') || el.querySelector('h1,h2,h3,h4,legend,caption')?.textContent?.trim() || '';
     return `<${el.tagName.toLowerCase()}${el.getAttribute('role') ? ` role=${el.getAttribute('role')}` : ''}>${name ? ` "${name.slice(0, 40)}"` : ''}`;
   });
   return ` within "${within}" (searched ${n > 1 ? `${n} containers, first ` : ''}${what})`;
@@ -95,19 +99,33 @@ async function measure(page: Page, v: VerifyInput): Promise<VerifyResult> {
   const where = v.within ? WHERE : '';
   switch (v.kind) {
     case 'text_visible': {
-      const bad = need(v, 'text'); if (bad) throw new Error(bad);
-      const r = await poll(async () => ({ ok: await scope(page, v.within).getByText(v.text!).filter({ visible: true }).count() > 0 }));
-      return { passed: r.ok, measured: r.ok ? `"${v.text}" is visible${where}` : `"${v.text}" was not visible${where} within ${WAIT_MS / 1000}s` };
+      const bad = need(v, 'text');
+      if (bad) throw new Error(bad);
+      const r = await poll(async () => ({
+        ok: (await scope(page, v.within).getByText(v.text!).filter({ visible: true }).count()) > 0
+      }));
+      return {
+        passed: r.ok,
+        measured: r.ok
+          ? `"${v.text}" is visible${where}`
+          : `"${v.text}" was not visible${where} within ${WAIT_MS / 1000}s`
+      };
     }
     case 'text_absent': {
-      const bad = need(v, 'text'); if (bad) throw new Error(bad);
+      const bad = need(v, 'text');
+      if (bad) throw new Error(bad);
       // Give late messages (errors after a request) time to appear before calling it absent.
       await page.waitForTimeout(ABSENT_SETTLE_MS);
       const n = await scope(page, v.within).getByText(v.text!).filter({ visible: true }).count();
-      return { passed: n === 0, measured: n === 0 ? `"${v.text}" is not shown${where}` : `"${v.text}" IS shown${where} (${n} time${n === 1 ? '' : 's'})` };
+      return {
+        passed: n === 0,
+        measured:
+          n === 0 ? `"${v.text}" is not shown${where}` : `"${v.text}" IS shown${where} (${n} time${n === 1 ? '' : 's'})`
+      };
     }
     case 'url_contains': {
-      const bad = need(v, 'text'); if (bad) throw new Error(bad);
+      const bad = need(v, 'text');
+      if (bad) throw new Error(bad);
       const r = await poll(async () => {
         const url = decodeURIComponent(page.url());
         return { ok: url.includes(v.text!), url };
@@ -115,15 +133,23 @@ async function measure(page: Page, v: VerifyInput): Promise<VerifyResult> {
       return { passed: r.ok, measured: `URL is ${r.url}` };
     }
     case 'count': {
-      const bad = need(v, 'role', 'compare', 'number'); if (bad) throw new Error(bad);
+      const bad = need(v, 'role', 'compare', 'number');
+      if (bad) throw new Error(bad);
       const n = v.number!;
-      const fits = (c: number) => v.compare === 'equals' ? c === n : v.compare === 'at_least' ? c >= n : c <= n;
-      const r = await poll(async () => { const c = await items(page, v).count(); return { ok: fits(c), c }; });
+      const fits = (c: number) => (v.compare === 'equals' ? c === n : v.compare === 'at_least' ? c >= n : c <= n);
+      const r = await poll(async () => {
+        const c = await items(page, v).count();
+        return { ok: fits(c), c };
+      });
       const expected = `${v.compare === 'equals' ? '' : v.compare === 'at_least' ? 'at least ' : 'at most '}${n}`;
-      return { passed: r.ok, measured: `${r.c} ${v.role}${v.name ? ` "${v.name}"` : ''}${where} (expected ${expected})` };
+      return {
+        passed: r.ok,
+        measured: `${r.c} ${v.role}${v.name ? ` "${v.name}"` : ''}${where} (expected ${expected})`
+      };
     }
     case 'all_contain': {
-      const bad = need(v, 'role', 'text'); if (bad) throw new Error(bad);
+      const bad = need(v, 'role', 'text');
+      if (bad) throw new Error(bad);
       const want = norm(v.text!);
       const r = await poll(async () => {
         const texts = (await items(page, v).allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
@@ -131,7 +157,10 @@ async function measure(page: Page, v: VerifyInput): Promise<VerifyResult> {
         return { ok: texts.length > 0 && missing.length === 0, total: texts.length, missing };
       });
       if (!r.total) {
-        return { passed: false, measured: `no visible ${v.role} items${where} - the items may have no role (unlabeled); use a text check instead` };
+        return {
+          passed: false,
+          measured: `no visible ${v.role} items${where} - the items may have no role (unlabeled); use a text check instead`
+        };
       }
       return {
         passed: r.ok,

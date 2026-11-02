@@ -26,9 +26,17 @@ let overrides: Record<string, Price> | undefined;
  */
 function envPrices(): Record<string, Price> {
   const out: Record<string, Price> = {};
-  for (const entry of (process.env.MODEL_PRICES || '').split(',').map(s => s.trim()).filter(Boolean)) {
+  for (const entry of (process.env.MODEL_PRICES || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)) {
     const m = /^([\w.-]+)=([\d.]+)\/([\d.]+)\/([\d.]+)$/.exec(entry);
-    if (!m) { console.warn(`Ignoring MODEL_PRICES entry "${entry}": use model=input/output/cacheRead, e.g. claude-opus-5-5=4/20/0.2`); continue; }
+    if (!m) {
+      console.warn(
+        `Ignoring MODEL_PRICES entry "${entry}": use model=input/output/cacheRead, e.g. claude-opus-5-5=4/20/0.2`
+      );
+      continue;
+    }
     out[m[1]] = { input: Number(m[2]), output: Number(m[3]), cacheRead: Number(m[4]) };
   }
   return out;
@@ -39,7 +47,10 @@ function warnIfStale() {
   if (staleWarned || process.env.MODEL_PRICES) return;
   staleWarned = true;
   const days = (Date.now() - Date.parse(PRICES_CHECKED)) / 86_400_000;
-  if (days > STALE_AFTER_DAYS) console.warn(`Note: cost estimates use model prices last checked ${PRICES_CHECKED}. Check https://www.anthropic.com/pricing and set MODEL_PRICES in .env if they changed.`);
+  if (days > STALE_AFTER_DAYS)
+    console.warn(
+      `Note: cost estimates use model prices last checked ${PRICES_CHECKED}. Check https://www.anthropic.com/pricing and set MODEL_PRICES in .env if they changed.`
+    );
 }
 
 /** Estimated cost in USD, or undefined for a model without a known price. */
@@ -48,10 +59,13 @@ export function costOf(model: string, u: TokenUsage): number | undefined {
   overrides ??= envPrices();
   const p = overrides[model] ?? PRICES[model];
   if (!p) return undefined;
-  return (u.input * p.input + (u.cacheWrite ?? 0) * p.input * 1.25 + u.cacheRead * p.cacheRead + u.output * p.output) / 1e6;
+  return (
+    (u.input * p.input + (u.cacheWrite ?? 0) * p.input * 1.25 + u.cacheRead * p.cacheRead + u.output * p.output) / 1e6
+  );
 }
 
-export const formatCost = (usd: number | undefined) => usd === undefined ? 'n/a' : usd < 0.01 ? '<$0.01' : `$${usd.toFixed(2)}`;
+export const formatCost = (usd: number | undefined) =>
+  usd === undefined ? 'n/a' : usd < 0.01 ? '<$0.01' : `$${usd.toFixed(2)}`;
 
 /**
  * Server-side refusal fallback (re-runs a declined request on another model). Haiku has no

@@ -31,7 +31,6 @@ const EFFORT = (process.env.CLAUDE_EFFORT || 'medium') as 'low' | 'medium' | 'hi
 const MAX_STEPS = Number(process.env.PROMPT_MAX_STEPS || 40);
 const SNAPSHOT_CHARS = 12_000;
 
-
 const ROLE_NAMES = Object.keys(roles) as Role[];
 const FIXTURES = {
   document: 'TEST_DOCUMENT_FILE',
@@ -40,7 +39,12 @@ const FIXTURES = {
   assessment: 'TEST_ASSESSMENT_FILE'
 } as const;
 // Suffixes written by `npm run data:generate` into TEST_DATA_DIR.
-const GENERATED_SUFFIX = { document: '-document.pdf', media: '-sample.mp4', resume: '-resume.pdf', assessment: '-assessment.pdf' } as const;
+const GENERATED_SUFFIX = {
+  document: '-document.pdf',
+  media: '-sample.mp4',
+  resume: '-resume.pdf',
+  assessment: '-assessment.pdf'
+} as const;
 
 // .env path if set, otherwise the newest generated synthetic file.
 function fixturePath(kind: keyof typeof FIXTURES): string | undefined {
@@ -54,9 +58,38 @@ function fixturePath(kind: keyof typeof FIXTURES): string | undefined {
     .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
   return newest ? path.resolve(newest) : undefined;
 }
-const ARIA_ROLES = ['button', 'link', 'textbox', 'combobox', 'checkbox', 'radio', 'tab', 'menuitem', 'option', 'heading', 'cell', 'row', 'switch', 'spinbutton', 'searchbox', 'dialog'];
+const ARIA_ROLES = [
+  'button',
+  'link',
+  'textbox',
+  'combobox',
+  'checkbox',
+  'radio',
+  'tab',
+  'menuitem',
+  'option',
+  'heading',
+  'cell',
+  'row',
+  'switch',
+  'spinbutton',
+  'searchbox',
+  'dialog'
+];
 // Roles verify can count: the clickable ones plus the usual list/card containers.
-const VERIFY_ROLES = [...ARIA_ROLES, 'article', 'listitem', 'list', 'table', 'region', 'img', 'group', 'alert', 'status', 'navigation'];
+const VERIFY_ROLES = [
+  ...ARIA_ROLES,
+  'article',
+  'listitem',
+  'list',
+  'table',
+  'region',
+  'img',
+  'group',
+  'alert',
+  'status',
+  'navigation'
+];
 
 /**
  * One check in a run. source "code": measured on the live page by the verify tool (the pass/fail is
@@ -94,7 +127,10 @@ export type PromptRunResult = {
   requestIssues?: RequestIssue[];
 };
 
-const systemPrompt = (external: boolean, account = false) => `You are a QA test agent for ${external ? 'the website named in the context' : 'the SkillPassport web app'}. The user gives you a test in plain English. Carry it out in a real browser using your tools, then call finish exactly once with a verdict.
+const systemPrompt = (
+  external: boolean,
+  account = false
+) => `You are a QA test agent for ${external ? 'the website named in the context' : 'the SkillPassport web app'}. The user gives you a test in plain English. Carry it out in a real browser using your tools, then call finish exactly once with a verdict.
 
 How to work:
 - Call snapshot to see the page (accessibility tree) before interacting, and again after any action that changes the page. Use scope "main" by default; use "full" only when you need the header, navigation or sidebar.
@@ -102,11 +138,13 @@ How to work:
 - Filters and dropdowns are often custom components, not native <select>: take a snapshot before using one and copy its role and name from the snapshot (a placeholder like "All Status" is often not its name). Use select_option only for a native <select>. If the same element fails twice, take a snapshot instead of guessing another name; if it still can't be targeted (e.g. it has no accessible name), report that as a finding (unlabeled control) and move on to the next check.
 - Keep your thinking short. Don't plan or summarise the whole test in one reply.
 - Save turns: when you already know the next few actions, make several tool calls in one reply (they run in order), e.g. click a filter option, then snapshot or screenshot to check the result. Snapshot after anything that changes the page before you rely on new element names.
-${!external
-  ? '- To log in, call login with a role name; you never see or type passwords.'
-  : account
-    ? '- A test account is configured for this site, and the context says whether you start logged in. To log in, call site_login. If it fails on an unusual form, fill the fields yourself using the placeholders {{USERNAME}} and {{PASSWORD}} as values (the tool substitutes them); you never see the real password. Never sign up or create accounts.'
-    : '- There are no test accounts for this site: do not try to log in or sign up. Test what is reachable without an account, and report anything behind a login as "blocked".'}
+${
+  !external
+    ? '- To log in, call login with a role name; you never see or type passwords.'
+    : account
+      ? '- A test account is configured for this site, and the context says whether you start logged in. To log in, call site_login. If it fails on an unusual form, fill the fields yourself using the placeholders {{USERNAME}} and {{PASSWORD}} as values (the tool substitutes them); you never see the real password. Never sign up or create accounts.'
+      : '- There are no test accounts for this site: do not try to log in or sign up. Test what is reachable without an account, and report anything behind a login as "blocked".'
+}
 - Take a screenshot at each meaningful checkpoint, and for anything that looks broken, as evidence for the report. Use look=false for evidence: verify results from the snapshot and visible text instead. Use look=true only when you must see the page. When a test is about the UI, look at each screenshot for visual defects that measuring can't catch (misalignment, broken layout, placeholder text like "undefined" or lorem ipsum, visible errors, empty sections) and use hover to check hover menus and tooltips.
 - You are on the device named in the context. On phones and tablets the navigation is often behind a menu button; open it rather than concluding a link is missing. When testing on a device or checking responsiveness, run check_layout on each important page and treat sideways scrolling or off-screen content as defects; small tap targets and tiny text are lesser findings you should report. check_layout also finds overlapping elements, covered buttons and text spilling out of controls; treat those as defects whenever a test is about the UI or layout.
 - Check every expected result with the verify tool, right after the action that should cause it (you can call it in the same reply as the action). The code measures it on the live page and records pass or fail; a check you only describe in finish is not proof. A click succeeding is not proof the feature works either. Use kinds that prove the behaviour: for a filter or search, all_contain (every result item contains the value) plus count; for navigation, url_contains and text_visible; for "no error", text_absent. verify waits a few seconds for the page, so don't add waits before it. If a verify fails, look (snapshot) before deciding whether the app or your check was wrong; verifying the same check name again replaces its result. Also check get_page_errors when judging a page.
@@ -118,9 +156,13 @@ Safety:
 - Stay on the configured site. Never enter real personal, payment or contact details; use obviously synthetic QA values (prefix "QA-TEST-").
 - When mutations are disabled, data-changing actions (submit, approve, delete, upload...) are refused by the tools. Report that as "blocked" rather than trying to work around it.
 
-${external ? '' : `Load testing: when the test asks about performance, many users, or load, use run_load_test. Pick the scenario that matches what is being asked about (api for logged-in pages, frontend for public page loads, login for sign-in, browser for real-user experience, mixed for overall). Start with the smallest run that answers the question. Judge it against any targets the user gives (e.g. "p95 under 1s"); otherwise use the tool's thresholds. Quote the numbers as evidence.
+${
+  external
+    ? ''
+    : `Load testing: when the test asks about performance, many users, or load, use run_load_test. Pick the scenario that matches what is being asked about (api for logged-in pages, frontend for public page loads, login for sign-in, browser for real-user experience, mixed for overall). Start with the smallest run that answers the question. Judge it against any targets the user gives (e.g. "p95 under 1s"); otherwise use the tool's thresholds. Quote the numbers as evidence.
 
-`}Verdict: "passed" only if every requested check passed; "failed" if the app behaved incorrectly; "blocked" if you could not complete the test. Your verify results are included automatically; in finish, list only the checks verify can't measure (how something looks, wording, layout), marked "visual" (judged from a screenshot you looked at) or "judgment" (from reading the page). The final status is set by code: a "passed" verdict with a failed verify, or with no verify at all, is reported as UNVERIFIED for a person to review.`;
+`
+}Verdict: "passed" only if every requested check passed; "failed" if the app behaved incorrectly; "blocked" if you could not complete the test. Your verify results are included automatically; in finish, list only the checks verify can't measure (how something looks, wording, layout), marked "visual" (judged from a screenshot you looked at) or "judgment" (from reading the page). The final status is set by code: a "passed" verdict with a failed verify, or with no verify at all, is reported as UNVERIFIED for a person to review.`;
 const SYSTEM = systemPrompt(false);
 const EXTERNAL_SYSTEM = systemPrompt(true);
 const ACCOUNT_SYSTEM = systemPrompt(true, true);
@@ -129,12 +171,18 @@ const tools: Anthropic.Beta.BetaTool[] = [
   {
     name: 'navigate',
     description: 'Open a path on the site under test (e.g. "/login", "/jobs"). Only same-site paths are allowed.',
-    input_schema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'], additionalProperties: false },
+    input_schema: {
+      type: 'object',
+      properties: { path: { type: 'string' } },
+      required: ['path'],
+      additionalProperties: false
+    },
     strict: true
   },
   {
     name: 'snapshot',
-    description: 'Return the current URL, title and accessibility tree of the page. Use it to find role/name targets. scope "main" returns only the main content area (smaller and cheaper; use it for filters, forms, lists and results); "full" also includes the header, navigation and sidebar (use it to find links to other pages).',
+    description:
+      'Return the current URL, title and accessibility tree of the page. Use it to find role/name targets. scope "main" returns only the main content area (smaller and cheaper; use it for filters, forms, lists and results); "full" also includes the header, navigation and sidebar (use it to find links to other pages).',
     input_schema: {
       type: 'object',
       properties: { scope: { type: 'string', enum: ['main', 'full'] } },
@@ -145,7 +193,8 @@ const tools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: 'click',
-    description: 'Click the single element with this ARIA role and accessible name. Fails if zero or several match; use "within" to scope to a container (row, dialog, region, listitem, article) by its accessible name or text.',
+    description:
+      'Click the single element with this ARIA role and accessible name. Fails if zero or several match; use "within" to scope to a container (row, dialog, region, listitem, article) by its accessible name or text.',
     input_schema: {
       type: 'object',
       properties: {
@@ -161,7 +210,8 @@ const tools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: 'fill',
-    description: 'Type a value into the single textbox/searchbox/spinbutton/combobox with this accessible name (replaces existing text).',
+    description:
+      'Type a value into the single textbox/searchbox/spinbutton/combobox with this accessible name (replaces existing text).',
     input_schema: {
       type: 'object',
       properties: {
@@ -176,7 +226,8 @@ const tools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: 'hover',
-    description: 'Move the mouse over the single element with this ARIA role and accessible name, to open hover menus, tooltips or hover states. Take a screenshot or snapshot afterwards to see what appeared. Same matching rules as click.',
+    description:
+      'Move the mouse over the single element with this ARIA role and accessible name, to open hover menus, tooltips or hover states. Take a screenshot or snapshot afterwards to see what appeared. Same matching rules as click.',
     input_schema: {
       type: 'object',
       properties: {
@@ -204,12 +255,18 @@ const tools: Anthropic.Beta.BetaTool[] = [
   {
     name: 'press_key',
     description: 'Press a keyboard key on the focused element, e.g. "Enter", "Escape", "Tab".',
-    input_schema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'], additionalProperties: false },
+    input_schema: {
+      type: 'object',
+      properties: { key: { type: 'string' } },
+      required: ['key'],
+      additionalProperties: false
+    },
     strict: true
   },
   {
     name: 'upload_file',
-    description: 'Attach one of the configured synthetic fixture files to the file input with this accessible name (or the only file input on the page when name is null). Requires mutations to be enabled.',
+    description:
+      'Attach one of the configured synthetic fixture files to the file input with this accessible name (or the only file input on the page when name is null). Requires mutations to be enabled.',
     input_schema: {
       type: 'object',
       properties: { name: { type: ['string', 'null'] }, fixture: { type: 'string', enum: Object.keys(FIXTURES) } },
@@ -232,12 +289,18 @@ const tools: Anthropic.Beta.BetaTool[] = [
   {
     name: 'login',
     description: `Log in as a configured test account in a fresh browser session. Roles: ${ROLE_NAMES.join(', ')}.`,
-    input_schema: { type: 'object', properties: { role: { type: 'string', enum: ROLE_NAMES } }, required: ['role'], additionalProperties: false },
+    input_schema: {
+      type: 'object',
+      properties: { role: { type: 'string', enum: ROLE_NAMES } },
+      required: ['role'],
+      additionalProperties: false
+    },
     strict: true
   },
   {
     name: 'screenshot',
-    description: 'Save a screenshot to the report as evidence. With look=true the image is also returned to you so you can visually check the page; that costs far more, so use look=false unless you need to judge something the snapshot can\'t show (layout, visual defects, charts, images).',
+    description:
+      "Save a screenshot to the report as evidence. With look=true the image is also returned to you so you can visually check the page; that costs far more, so use look=false unless you need to judge something the snapshot can't show (layout, visual defects, charts, images).",
     input_schema: {
       type: 'object',
       properties: { label: { type: 'string' }, full_page: { type: 'boolean' }, look: { type: 'boolean' } },
@@ -248,7 +311,8 @@ const tools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: 'check_layout',
-    description: 'Measure layout problems on the current page for the current device: sideways scrolling, elements spilling off-screen, tap targets smaller than 44x44 px (touch devices), text smaller than 12px, and (under uiProblems, checked across the whole page by scrolling) overlapping controls or text, buttons/fields covered by other elements, labels spilling out of buttons, text cut off by its box, low-contrast text, and broken images; and (under accessibility) WCAG 2.1 AA problems such as missing labels, alt text or ARIA errors. Use it on each important page when testing devices or the UI.',
+    description:
+      'Measure layout problems on the current page for the current device: sideways scrolling, elements spilling off-screen, tap targets smaller than 44x44 px (touch devices), text smaller than 12px, and (under uiProblems, checked across the whole page by scrolling) overlapping controls or text, buttons/fields covered by other elements, labels spilling out of buttons, text cut off by its box, low-contrast text, and broken images; and (under accessibility) WCAG 2.1 AA problems such as missing labels, alt text or ARIA errors. Use it on each important page when testing devices or the UI.',
     input_schema: { type: 'object', properties: {}, required: [], additionalProperties: false },
     strict: true
   },
@@ -260,14 +324,23 @@ const tools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: 'run_load_test',
-    description: `Run a k6 load test against the site and get back throughput, error rate, latency percentiles, slowest endpoints and pass/fail thresholds. Scenarios: ${Object.entries(SCENARIOS).map(([k, v]) => `${k} = ${v}`).join('; ')}. Profiles: smoke (1 user, quick sanity), load (steady at vus), spike (sudden jump to the cap), stress (step up to the cap). Read-only except "login", which creates sessions. Takes minutes; the browser stays where it is. vus and duration are capped by .env limits.`,
+    description: `Run a k6 load test against the site and get back throughput, error rate, latency percentiles, slowest endpoints and pass/fail thresholds. Scenarios: ${Object.entries(
+      SCENARIOS
+    )
+      .map(([k, v]) => `${k} = ${v}`)
+      .join(
+        '; '
+      )}. Profiles: smoke (1 user, quick sanity), load (steady at vus), spike (sudden jump to the cap), stress (step up to the cap). Read-only except "login", which creates sessions. Takes minutes; the browser stays where it is. vus and duration are capped by .env limits.`,
     input_schema: {
       type: 'object',
       properties: {
         scenario: { type: 'string', enum: Object.keys(SCENARIOS) },
         profile: { type: 'string', enum: ['smoke', 'load', 'spike', 'stress'] },
         vus: { type: ['integer', 'null'] },
-        duration: { type: ['string', 'null'], description: 'Steady-state duration like "2m" or "90s"; null for the profile default.' }
+        duration: {
+          type: ['string', 'null'],
+          description: 'Steady-state duration like "2m" or "90s"; null for the profile default.'
+        }
       },
       required: ['scenario', 'profile', 'vus', 'duration'],
       additionalProperties: false
@@ -276,11 +349,15 @@ const tools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: 'verify',
-    description: 'Check one expected result on the live page. Code measures it (retrying for a few seconds while the page loads) and records the check as passed or failed; you get the measurement back. Kinds: text_visible (text), text_absent (text), url_contains (text), count (role, compare, number; optional name), all_contain (role, text: every item of that role contains the text). within (optional) limits it to the section, list, row or dialog containing that text. Fields a kind does not use must be null. Verifying the same check name again replaces its result.',
+    description:
+      'Check one expected result on the live page. Code measures it (retrying for a few seconds while the page loads) and records the check as passed or failed; you get the measurement back. Kinds: text_visible (text), text_absent (text), url_contains (text), count (role, compare, number; optional name), all_contain (role, text: every item of that role contains the text). within (optional) limits it to the section, list, row or dialog containing that text. Fields a kind does not use must be null. Verifying the same check name again replaces its result.',
     input_schema: {
       type: 'object',
       properties: {
-        check: { type: 'string', description: 'Short name of the expected result, e.g. "Part-time filter shows only Part-time jobs".' },
+        check: {
+          type: 'string',
+          description: 'Short name of the expected result, e.g. "Part-time filter shows only Part-time jobs".'
+        },
         kind: { type: 'string', enum: [...VERIFY_KINDS] },
         text: { type: ['string', 'null'] },
         // "one of these, or null" must be anyOf: the API rejects an enum on a ['string', 'null'] type.
@@ -297,7 +374,8 @@ const tools: Anthropic.Beta.BetaTool[] = [
   },
   {
     name: 'finish',
-    description: 'End the test with a verdict. Call exactly once, last. Your verify results are included automatically; list here only checks verify cannot measure.',
+    description:
+      'End the test with a verdict. Call exactly once, last. Your verify results are included automatically; list here only checks verify cannot measure.',
     input_schema: {
       type: 'object',
       properties: {
@@ -308,8 +386,14 @@ const tools: Anthropic.Beta.BetaTool[] = [
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string' }, passed: { type: 'boolean' }, evidence: { type: 'string' },
-              basis: { type: 'string', enum: ['visual', 'judgment'], description: 'visual: judged from a screenshot you looked at; judgment: from reading the page.' }
+              name: { type: 'string' },
+              passed: { type: 'boolean' },
+              evidence: { type: 'string' },
+              basis: {
+                type: 'string',
+                enum: ['visual', 'judgment'],
+                description: 'visual: judged from a screenshot you looked at; judgment: from reading the page.'
+              }
             },
             required: ['name', 'passed', 'evidence', 'basis'],
             additionalProperties: false
@@ -322,7 +406,6 @@ const tools: Anthropic.Beta.BetaTool[] = [
     strict: true
   }
 ];
-
 
 // Runs inside the page. Kept as plain JavaScript text: functions compiled by tsx
 // get a __name() helper that doesn't exist in the browser.
@@ -392,12 +475,19 @@ export class BrowserSession {
   /** Checks measured by the verify tool, by check name; verifying a name again replaces it. */
   verified = new Map<string, Check>();
 
-  constructor(private baseURL: string, private outputDir: string, private headed: boolean, readonly device: DeviceProfile) {}
+  constructor(
+    private baseURL: string,
+    private outputDir: string,
+    private headed: boolean,
+    readonly device: DeviceProfile
+  ) {}
 
   // A fixed 1920x1080 viewport overflows a visible window on a scaled (125%/150%) Windows display,
   // cutting off the right side. When watching a laptop/desktop run, let the page fill the
   // maximized window instead (same as watch mode in playwright.config.ts).
-  private get fitWindow() { return this.headed && !this.device.context.isMobile; }
+  private get fitWindow() {
+    return this.headed && !this.device.context.isMobile;
+  }
 
   private contextOptions() {
     if (!this.fitWindow) return { ...this.device.context };
@@ -412,7 +502,9 @@ export class BrowserSession {
       this.browser = await engine.launch({ headless: !this.headed, args: maximize ? ['--start-maximized'] : [] });
     } catch (e) {
       const reason = (e as Error).message.split('\n')[0];
-      throw new Error(`Could not start ${this.device.browser} for ${this.device.label}. Install it with: npx playwright install ${this.device.browser} (${reason})`);
+      throw new Error(
+        `Could not start ${this.device.browser} for ${this.device.label}. Install it with: npx playwright install ${this.device.browser} (${reason})`
+      );
     }
     await this.newContext();
   }
@@ -423,16 +515,34 @@ export class BrowserSession {
     this.page = await this.context.newPage();
     this.page.setDefaultTimeout(6_000);
     this.page.setDefaultNavigationTimeout(30_000);
-    this.page.on('console', m => { if (m.type() === 'error') this.consoleErrors.push(m.text().slice(0, 300)); });
+    this.page.on('console', m => {
+      if (m.type() === 'error') this.consoleErrors.push(m.text().slice(0, 300));
+    });
     this.page.on('pageerror', e => this.consoleErrors.push(`Uncaught: ${e.message.slice(0, 300)}`));
     this.page.on('response', r => {
       if (r.status() < 400) return;
       this.failedRequests.push(`${r.status()} ${r.request().method()} ${stripQuery(r.url())}`);
-      this.requestFailures.push({ method: r.request().method(), url: stripQuery(r.url()), fullUrl: r.url(), status: r.status(), resourceType: r.request().resourceType(), pageUrl: stripQuery(this.page.url()), step: this.currentStep });
+      this.requestFailures.push({
+        method: r.request().method(),
+        url: stripQuery(r.url()),
+        fullUrl: r.url(),
+        status: r.status(),
+        resourceType: r.request().resourceType(),
+        pageUrl: stripQuery(this.page.url()),
+        step: this.currentStep
+      });
     });
     this.page.on('requestfailed', r => {
       this.failedRequests.push(`FAILED ${r.method()} ${stripQuery(r.url())} (${r.failure()?.errorText})`);
-      this.requestFailures.push({ method: r.method(), url: stripQuery(r.url()), fullUrl: r.url(), error: r.failure()?.errorText, resourceType: r.resourceType(), pageUrl: stripQuery(this.page.url()), step: this.currentStep });
+      this.requestFailures.push({
+        method: r.method(),
+        url: stripQuery(r.url()),
+        fullUrl: r.url(),
+        error: r.failure()?.errorText,
+        resourceType: r.resourceType(),
+        pageUrl: stripQuery(this.page.url()),
+        step: this.currentStep
+      });
     });
     // Keep the agent on the site under test.
     this.page.on('framenavigated', f => {
@@ -444,7 +554,11 @@ export class BrowserSession {
 
   newErrors() {
     // Both request lists grow together, so one cursor serves both.
-    const out = { consoleErrors: this.consoleErrors.slice(this.errorCursor), failedRequests: this.failedRequests.slice(this.requestCursor), requestFailures: this.requestFailures.slice(this.requestCursor) };
+    const out = {
+      consoleErrors: this.consoleErrors.slice(this.errorCursor),
+      failedRequests: this.failedRequests.slice(this.requestCursor),
+      requestFailures: this.requestFailures.slice(this.requestCursor)
+    };
     this.errorCursor = this.consoleErrors.length;
     this.requestCursor = this.failedRequests.length;
     return out;
@@ -456,14 +570,24 @@ export class BrowserSession {
     // Busy pages (spinners, animations, late fonts) can stall a screenshot; freeze animations
     // and fall back to the visible viewport before giving up. A frozen page won't recover by
     // waiting longer, so keep both tries short.
-    const opts = { path: file, type: 'jpeg', quality: 60, animations: 'disabled', caret: 'hide', timeout: 8_000 } as const;
-    const buf = await this.page.screenshot({ ...opts, fullPage })
+    const opts = {
+      path: file,
+      type: 'jpeg',
+      quality: 60,
+      animations: 'disabled',
+      caret: 'hide',
+      timeout: 8_000
+    } as const;
+    const buf = await this.page
+      .screenshot({ ...opts, fullPage })
       .catch(() => this.page.screenshot({ ...opts, fullPage: false, timeout: 4_000 }));
     this.screenshots.push(file);
     return { file, buf };
   }
 
-  async close() { await this.browser?.close().catch(() => {}); }
+  async close() {
+    await this.browser?.close().catch(() => {});
+  }
 }
 
 /**
@@ -473,14 +597,30 @@ export class BrowserSession {
  * report a problem, and the checks say whether code or the model found it. Bug hunts are
  * exploratory, so their verdict stands too.
  */
-export function finalStatus(claimed: 'passed' | 'failed' | 'blocked', checks: Check[], mode?: 'test' | 'hunt'): { status: RunStatus; reason?: string } {
+export function finalStatus(
+  claimed: 'passed' | 'failed' | 'blocked',
+  checks: Check[],
+  mode?: 'test' | 'hunt'
+): { status: RunStatus; reason?: string } {
   if (claimed !== 'passed' || mode === 'hunt') return { status: claimed };
   const code = checks.filter(c => c.source === 'code');
   const failedCode = code.filter(c => !c.passed);
   const failedOther = checks.filter(c => c.source !== 'code' && !c.passed);
-  if (failedCode.length) return { status: 'unverified', reason: `the verdict was "passed" but ${failedCode.length} code check(s) failed: ${failedCode.map(c => `"${c.name}"`).join(', ')}` };
-  if (failedOther.length) return { status: 'unverified', reason: `the verdict was "passed" but the agent reported ${failedOther.length} failed check(s) itself: ${failedOther.map(c => `"${c.name}"`).join(', ')}` };
-  if (!code.length) return { status: 'unverified', reason: 'the verdict was "passed" but no check was measured by code (verify was never used)' };
+  if (failedCode.length)
+    return {
+      status: 'unverified',
+      reason: `the verdict was "passed" but ${failedCode.length} code check(s) failed: ${failedCode.map(c => `"${c.name}"`).join(', ')}`
+    };
+  if (failedOther.length)
+    return {
+      status: 'unverified',
+      reason: `the verdict was "passed" but the agent reported ${failedOther.length} failed check(s) itself: ${failedOther.map(c => `"${c.name}"`).join(', ')}`
+    };
+  if (!code.length)
+    return {
+      status: 'unverified',
+      reason: 'the verdict was "passed" but no check was measured by code (verify was never used)'
+    };
   return { status: 'passed' };
 }
 
@@ -488,16 +628,36 @@ export function finalStatus(claimed: 'passed' | 'failed' | 'blocked', checks: Ch
 // full timeout on every action. Wait briefly; the agent verifies outcomes with snapshot/wait_for_text.
 const settle = (page: Page, ms: number) => page.waitForLoadState('networkidle', { timeout: ms }).catch(() => {});
 
-function stripQuery(url: string) { try { const u = new URL(url); return u.origin + u.pathname; } catch { return url; } }
-function sameSite(url: string, base: string) { try { return new URL(url).hostname === new URL(base).hostname; } catch { return false; } }
+function stripQuery(url: string) {
+  try {
+    const u = new URL(url);
+    return u.origin + u.pathname;
+  } catch {
+    return url;
+  }
+}
+function sameSite(url: string, base: string) {
+  try {
+    return new URL(url).hostname === new URL(base).hostname;
+  } catch {
+    return false;
+  }
+}
 
-
-export async function runTool(s: BrowserSession, name: string, input: any, baseURL: string, allowMutations: boolean, account?: SiteCredentials): Promise<string | Anthropic.Beta.BetaToolResultBlockParam['content']> {
+export async function runTool(
+  s: BrowserSession,
+  name: string,
+  input: any,
+  baseURL: string,
+  allowMutations: boolean,
+  account?: SiteCredentials
+): Promise<string | Anthropic.Beta.BetaToolResultBlockParam['content']> {
   const page = s.page;
   switch (name) {
     case 'navigate': {
       const target = new URL(input.path, baseURL);
-      if (!sameSite(target.href, baseURL)) throw new ToolError(`Refused: ${target.hostname} is not the site under test.`);
+      if (!sameSite(target.href, baseURL))
+        throw new ToolError(`Refused: ${target.hostname} is not the site under test.`);
       const resp = await page.goto(target.href, { waitUntil: 'domcontentloaded' });
       await settle(page, 4_000);
       return `Loaded ${stripQuery(page.url())} (HTTP ${resp?.status() ?? 'n/a'}), title: "${await page.title()}"`;
@@ -506,17 +666,31 @@ export async function runTool(s: BrowserSession, name: string, input: any, baseU
       await page.waitForLoadState('domcontentloaded').catch(() => {});
       // The header and sidebar repeat on every page; leave them out unless asked for.
       const main = page.locator('main, [role="main"]').first();
-      const useMain = input.scope !== 'full' && await main.count() > 0;
-      let tree = await (useMain ? main : page.locator('body')).ariaSnapshot({ timeout: 10_000 }).catch(e => `(snapshot failed: ${e.message})`);
-      if (tree.length > SNAPSHOT_CHARS) tree = tree.slice(0, SNAPSHOT_CHARS) + `\n... (truncated, ${tree.length - SNAPSHOT_CHARS} more chars; scroll or navigate to narrow down)`;
-      const note = useMain ? 'Main content only (scope "full" adds header, navigation and sidebar).' : input.scope !== 'full' ? 'Whole page (this page has no main region).' : 'Whole page.';
+      const useMain = input.scope !== 'full' && (await main.count()) > 0;
+      let tree = await (useMain ? main : page.locator('body'))
+        .ariaSnapshot({ timeout: 10_000 })
+        .catch(e => `(snapshot failed: ${e.message})`);
+      if (tree.length > SNAPSHOT_CHARS)
+        tree =
+          tree.slice(0, SNAPSHOT_CHARS) +
+          `\n... (truncated, ${tree.length - SNAPSHOT_CHARS} more chars; scroll or navigate to narrow down)`;
+      const note = useMain
+        ? 'Main content only (scope "full" adds header, navigation and sidebar).'
+        : input.scope !== 'full'
+          ? 'Whole page (this page has no main region).'
+          : 'Whole page.';
       return `URL: ${stripQuery(page.url())}\nTitle: ${await page.title()}\n${note}\n\n${tree}`;
     }
     case 'click': {
       if (!allowMutations && MUTATING.test(input.name)) {
-        throw new ToolError(`Refused: "${input.name}" looks like a data-changing action and ENABLE_MUTATIONS is off. Report as blocked if the test needs it.`);
+        throw new ToolError(
+          `Refused: "${input.name}" looks like a data-changing action and ENABLE_MUTATIONS is off. Report as blocked if the test needs it.`
+        );
       }
-      const el = await single(locatorFor(page, input.role, input.name, input.exact, input.within), `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`);
+      const el = await single(
+        locatorFor(page, input.role, input.name, input.exact, input.within),
+        `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`
+      );
       const before = page.url();
       await el.click();
       await settle(page, 2_000);
@@ -528,19 +702,26 @@ export async function runTool(s: BrowserSession, name: string, input: any, baseU
       if (account && input.value === '{{PASSWORD}}') {
         const fields = page.locator('input[type=password]');
         const labelled = page.getByLabel(input.name).and(fields);
-        const el = await single(await labelled.count() ? labelled : fields, `password field "${input.name}"`);
+        const el = await single((await labelled.count()) ? labelled : fields, `password field "${input.name}"`);
         await el.fill(account.password);
         return `Filled password field "${input.name}" with the test account password.`;
       }
       if (/password/i.test(input.name) || input.value.includes('{{PASSWORD}}')) {
-        throw new ToolError(account ? 'Refused: call site_login, or fill the password field with exactly "{{PASSWORD}}" as the value.' : 'Refused: use the login tool instead of typing passwords.');
+        throw new ToolError(
+          account
+            ? 'Refused: call site_login, or fill the password field with exactly "{{PASSWORD}}" as the value.'
+            : 'Refused: use the login tool instead of typing passwords.'
+        );
       }
       const el = await single(page.getByRole(input.role, { name: input.name }), `${input.role} "${input.name}"`);
       await el.fill(account ? input.value.split('{{USERNAME}}').join(account.username) : input.value);
       return `Filled ${input.role} "${input.name}".`;
     }
     case 'hover': {
-      const el = await single(locatorFor(page, input.role, input.name, input.exact, input.within), `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`);
+      const el = await single(
+        locatorFor(page, input.role, input.name, input.exact, input.within),
+        `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`
+      );
       await el.hover();
       await page.waitForTimeout(500);
       return `Hovering over ${input.role} "${input.name}". Take a screenshot or snapshot to see what appeared.`;
@@ -561,11 +742,17 @@ export async function runTool(s: BrowserSession, name: string, input: any, baseU
       return `Pressed ${input.key}.`;
     }
     case 'upload_file': {
-      if (!allowMutations) throw new ToolError('Refused: uploads need ENABLE_MUTATIONS=true on an approved test environment.');
+      if (!allowMutations)
+        throw new ToolError('Refused: uploads need ENABLE_MUTATIONS=true on an approved test environment.');
       const kind = input.fixture as keyof typeof FIXTURES;
       const file = fixturePath(kind);
-      if (!file) throw new ToolError(`Fixture "${kind}" is not available: set ${FIXTURES[kind]} in .env to an existing synthetic file, or run npm run data:generate.`);
-      const el = input.name ? await single(page.getByLabel(input.name), `file input "${input.name}"`) : await single(page.locator('input[type=file]'), 'file input');
+      if (!file)
+        throw new ToolError(
+          `Fixture "${kind}" is not available: set ${FIXTURES[kind]} in .env to an existing synthetic file, or run npm run data:generate.`
+        );
+      const el = input.name
+        ? await single(page.getByLabel(input.name), `file input "${input.name}"`)
+        : await single(page.locator('input[type=file]'), 'file input');
       await el.setInputFiles(file);
       return `Attached ${kind} fixture (${path.basename(file)}).`;
     }
@@ -582,13 +769,26 @@ export async function runTool(s: BrowserSession, name: string, input: any, baseU
       return `${r.passed ? 'PASSED' : 'FAILED'} "${input.check}": ${r.measured}`;
     }
     case 'wait_for_text': {
-      const ok = await page.getByText(input.text).first().waitFor({ state: 'visible', timeout: Math.min(input.timeout_seconds, 60) * 1000 }).then(() => true, () => false);
+      const ok = await page
+        .getByText(input.text)
+        .first()
+        .waitFor({ state: 'visible', timeout: Math.min(input.timeout_seconds, 60) * 1000 })
+        .then(
+          () => true,
+          () => false
+        );
       return ok ? `"${input.text}" is visible.` : `"${input.text}" did NOT appear within ${input.timeout_seconds}s.`;
     }
     case 'login': {
-      if (!authAllowed()) throw new ToolError('Refused: authenticated testing is disabled. Set ENABLE_AUTH_TESTS=true and HOSTED_TEST_ENV_APPROVED=true in .env.');
+      if (!authAllowed())
+        throw new ToolError(
+          'Refused: authenticated testing is disabled. Set ENABLE_AUTH_TESTS=true and HOSTED_TEST_ENV_APPROVED=true in .env.'
+        );
       const creds = credentialsFor(input.role as Role);
-      if (!creds) throw new ToolError(`No credentials configured for role ${input.role} (${roles[input.role as Role]}_EMAIL / _PASSWORD).`);
+      if (!creds)
+        throw new ToolError(
+          `No credentials configured for role ${input.role} (${roles[input.role as Role]}_EMAIL / _PASSWORD).`
+        );
       await s.newContext();
       await login(s.page, creds.email, creds.password);
       return `Logged in as ${input.role}. Now at ${stripQuery(s.page.url())}.`;
@@ -610,7 +810,7 @@ export async function runTool(s: BrowserSession, name: string, input: any, baseU
     }
     case 'check_layout': {
       const touch = !!s.device.context.hasTouch;
-      const report = await page.evaluate(`(${LAYOUT_SCRIPT})(${touch})`) as Record<string, unknown>;
+      const report = (await page.evaluate(`(${LAYOUT_SCRIPT})(${touch})`)) as Record<string, unknown>;
       report.uiProblems = (await findUiIssues(page)).map(i => `[${i.kind}] ${i.message}`);
       report.accessibility = (await findA11yIssues(page)).map(i => `[${i.kind}] ${i.message}`);
       return `Device: ${s.device.label}
@@ -619,19 +819,36 @@ ${JSON.stringify(report, null, 1)}`;
     case 'get_page_errors': {
       const e = s.newErrors();
       // Grouped and explained (no re-check here: that runs once, at the end of the run).
-      return JSON.stringify({ consoleErrors: e.consoleErrors.slice(0, 30), failedRequests: groupFailures(e.requestFailures).slice(0, 30).map(({ fullUrl, ...i }) => issueLine(i)) }, null, 1);
+      return JSON.stringify(
+        {
+          consoleErrors: e.consoleErrors.slice(0, 30),
+          failedRequests: groupFailures(e.requestFailures)
+            .slice(0, 30)
+            .map(({ fullUrl, ...i }) => issueLine(i))
+        },
+        null,
+        1
+      );
     }
     case 'run_load_test': {
       const blocked = loadAllowed();
       if (blocked) throw new ToolError(`Refused: ${blocked}`);
       const promptMax = process.env.LOAD_PROMPT_MAX_DURATION || '10m';
-      const toSec = (d: string) => { const m = /^(\d+)(s|m|h)$/.exec(d); return m ? Number(m[1]) * { s: 1, m: 60, h: 3600 }[m[2] as 's'] : NaN; };
+      const toSec = (d: string) => {
+        const m = /^(\d+)(s|m|h)$/.exec(d);
+        return m ? Number(m[1]) * { s: 1, m: 60, h: 3600 }[m[2] as 's'] : NaN;
+      };
       if (input.duration && !(toSec(input.duration) <= toSec(promptMax))) {
-        throw new ToolError(`Refused: duration must look like "90s"/"5m" and be at most LOAD_PROMPT_MAX_DURATION=${promptMax}.`);
+        throw new ToolError(
+          `Refused: duration must look like "90s"/"5m" and be at most LOAD_PROMPT_MAX_DURATION=${promptMax}.`
+        );
       }
       const r = await runLoadTest({
-        scenario: input.scenario as Scenario, profile: input.profile as Profile,
-        vus: input.vus ?? undefined, duration: input.duration ?? undefined, quiet: true
+        scenario: input.scenario as Scenario,
+        profile: input.profile as Profile,
+        vus: input.vus ?? undefined,
+        duration: input.duration ?? undefined,
+        quiet: true
       });
       return `${formatLoadResult(r)}
 Full report: ${r.outputDir}/report.md (charts: dashboard.html)`;
@@ -646,8 +863,14 @@ const SKILLPASSPORT_ONLY = new Set(['login', 'upload_file', 'run_load_test']);
 const EXTERNAL_TOOLS = tools.filter(t => !SKILLPASSPORT_ONLY.has(t.name));
 const SITE_LOGIN_TOOL: Anthropic.Beta.BetaTool = {
   name: 'site_login',
-  description: 'Log in with the test account configured for this site; you never see the password. Opens login_path if given (e.g. "/login"), otherwise the configured login page or the current page, fills username and password, submits, and reports where it ended up or the error shown.',
-  input_schema: { type: 'object', properties: { login_path: { type: ['string', 'null'] } }, required: ['login_path'], additionalProperties: false },
+  description:
+    'Log in with the test account configured for this site; you never see the password. Opens login_path if given (e.g. "/login"), otherwise the configured login page or the current page, fills username and password, submits, and reports where it ended up or the error shown.',
+  input_schema: {
+    type: 'object',
+    properties: { login_path: { type: ['string', 'null'] } },
+    required: ['login_path'],
+    additionalProperties: false
+  },
   strict: true
 };
 const ACCOUNT_TOOLS = [...EXTERNAL_TOOLS.slice(0, -1), SITE_LOGIN_TOOL, EXTERNAL_TOOLS[EXTERNAL_TOOLS.length - 1]];
@@ -685,7 +908,11 @@ export type PromptRunOptions = {
 export async function runPromptTest(prompt: string, opts: PromptRunOptions = {}): Promise<PromptRunResult> {
   const device = resolveDevices(opts.device || 'desktop')[0];
   const log = opts.log ?? (l => console.log(l));
-  const configured = (process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'https://skillpassport.hireacoder.in').replace(/\/$/, '');
+  const configured = (
+    process.env.WORKFLOW_BASE_URL ||
+    process.env.BASE_URL ||
+    'https://skillpassport.hireacoder.in'
+  ).replace(/\/$/, '');
   const baseURL = (opts.site || configured).replace(/\/$/, '');
   // Any site other than the configured one gets the generic agent: no role logins, fixtures or load tests.
   const external = !sameSite(baseURL, configured);
@@ -705,10 +932,23 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
   const model = opts.model || MODEL;
   const session = new BrowserSession(baseURL, outputDir, !!opts.headed, device);
   const result: PromptRunResult = {
-    runId, prompt, device: { id: device.id, label: device.label }, status: 'incomplete', summary: '', checks: [], steps: [], screenshots: [],
-    consoleErrors: [], failedRequests: [], mutationsAllowed: allowMutations, model,
-    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, outputDir,
-    ...(external ? { site: baseURL } : {}), ...(opts.suite ? { suite: opts.suite } : {}), ...(opts.mode ? { mode: opts.mode } : {}),
+    runId,
+    prompt,
+    device: { id: device.id, label: device.label },
+    status: 'incomplete',
+    summary: '',
+    checks: [],
+    steps: [],
+    screenshots: [],
+    consoleErrors: [],
+    failedRequests: [],
+    mutationsAllowed: allowMutations,
+    model,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    outputDir,
+    ...(external ? { site: baseURL } : {}),
+    ...(opts.suite ? { suite: opts.suite } : {}),
+    ...(opts.mode ? { mode: opts.mode } : {}),
     ...(opts.startPath ? { startPath: opts.startPath } : {})
   };
 
@@ -716,10 +956,12 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
     `Site under test: ${baseURL}`,
     `Device: ${device.label}. ${device.hint} Judge layout for this device too: content cut off, overlapping, unreadable or needing sideways scrolling is a defect.`,
     `Mutations (data-changing actions): ${allowMutations ? 'ENABLED - only with obviously synthetic QA values' : 'DISABLED - read-only testing'}`,
-    ...(external ? [] : [
-      `Authenticated testing: ${authAllowed() ? 'enabled' : 'disabled'}`,
-      `Roles with credentials configured: ${ROLE_NAMES.filter(r => credentialsFor(r)).join(', ') || 'none'}`
-    ])
+    ...(external
+      ? []
+      : [
+          `Authenticated testing: ${authAllowed() ? 'enabled' : 'disabled'}`,
+          `Roles with credentials configured: ${ROLE_NAMES.filter(r => credentialsFor(r)).join(', ') || 'none'}`
+        ])
   ].join('\n');
 
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
@@ -731,7 +973,8 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
       if (opts.startLoggedIn ?? true) {
         const r = await siteLogin(session.page, baseURL, account);
         result.loggedInAtStart = r.ok;
-        loginState = r.ok ? 'Test account: configured. You start LOGGED IN.'
+        loginState = r.ok
+          ? 'Test account: configured. You start LOGGED IN.'
           : `Test account: configured, but the automatic login failed (${r.message}). You start logged out; try site_login or the placeholders if the test needs an account.`;
         log(`  login: ${r.ok ? 'ok' : `FAILED - ${r.message}`}`);
       } else {
@@ -742,7 +985,7 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
     if (opts.role && !external) {
       // Logged in by code before the first turn; recorded as a step so a saved test repeats it.
       try {
-        const msg = await runTool(session, 'login', { role: opts.role }, baseURL, allowMutations) as string;
+        const msg = (await runTool(session, 'login', { role: opts.role }, baseURL, allowMutations)) as string;
         result.steps.push({ step: 0, tool: 'login', input: { role: opts.role }, ok: true, result: msg });
         loginState = `You start LOGGED IN as ${opts.role}, on that role's home page. Don't log in again unless the test needs another role.`;
         roleHome = true;
@@ -756,7 +999,10 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
       const start = opts.startPath ? new URL(opts.startPath, baseURL + '/').href : baseURL;
       await session.page.goto(sameSite(start, baseURL) ? start : baseURL, { waitUntil: 'domcontentloaded' });
     }
-    messages.push({ role: 'user', content: `${context}${loginState ? `\n${loginState}` : ''}\n\nTest to perform:\n${prompt}` });
+    messages.push({
+      role: 'user',
+      content: `${context}${loginState ? `\n${loginState}` : ''}\n\nTest to perform:\n${prompt}`
+    });
 
     let finished = false;
     let limit = opts.maxSteps ?? MAX_STEPS;
@@ -802,14 +1048,19 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
           result.summary = 'Model response hit max_tokens before finishing (3 times).';
           break;
         }
-        messages.push({ role: 'user', content: 'Your last reply was too long and was cut off. Keep thinking brief: take the next single action, or, if you have enough evidence, call finish now with the checks you have so far.' });
+        messages.push({
+          role: 'user',
+          content:
+            'Your last reply was too long and was cut off. Keep thinking brief: take the next single action, or, if you have enough evidence, call finish now with the checks you have so far.'
+        });
         log(`[${step}] reply hit max_tokens; asking for a shorter one`);
         continue;
       }
       messages.push({ role: 'assistant', content: response.content });
       if (response.stop_reason === 'pause_turn') continue;
 
-      const toolUses = response.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use')
+      const toolUses = response.content
+        .filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use')
         // finish reads the verify results, so it runs after any verify in the same reply.
         .sort((a, b) => Number(a.name === 'finish') - Number(b.name === 'finish'));
       if (toolUses.length === 0) {
@@ -822,37 +1073,58 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
       for (const tu of toolUses) {
         const input = tu.input as any;
         if (tu.name === 'finish') {
-          const judged: Check[] = (input.checks as Array<Check & { basis: 'visual' | 'judgment' }>)
-            .map(({ basis, ...c }) => ({ ...c, source: basis }));
+          const judged: Check[] = (input.checks as Array<Check & { basis: 'visual' | 'judgment' }>).map(
+            ({ basis, ...c }) => ({ ...c, source: basis })
+          );
           result.checks = [...session.verified.values(), ...judged];
           const { status, reason } = finalStatus(input.status, result.checks, opts.mode);
           result.status = status;
           result.summary = reason ? `UNVERIFIED: ${reason}. Agent's summary: ${input.summary}` : input.summary;
           finished = true;
           toolResults.push({ type: 'tool_result', tool_use_id: tu.id, content: 'Recorded.' });
-          log(`[${step}] finish -> ${input.status}${status !== input.status ? ` (code: ${status.toUpperCase()}, ${reason})` : ''}`);
+          log(
+            `[${step}] finish -> ${input.status}${status !== input.status ? ` (code: ${status.toUpperCase()}, ${reason})` : ''}`
+          );
           continue;
         }
         const shownInput = JSON.stringify(input);
         try {
           const raw = await runTool(session, tu.name, input, baseURL, allowMutations, account);
           // The password must never reach the model or the reports, even if a page echoes it.
-          const out = typeof raw === 'string' ? redact(raw, account) : raw?.map(b => b.type === 'text' ? { ...b, text: redact(b.text, account) } : b);
-          const text = typeof out === 'string' ? out : out?.find(b => b.type === 'text')?.text ?? '';
-          result.steps.push({ step, tool: tu.name, input, ok: true, result: tu.name === 'snapshot' ? '(snapshot)' : text });
+          const out =
+            typeof raw === 'string'
+              ? redact(raw, account)
+              : raw?.map(b => (b.type === 'text' ? { ...b, text: redact(b.text, account) } : b));
+          const text = typeof out === 'string' ? out : (out?.find(b => b.type === 'text')?.text ?? '');
+          result.steps.push({
+            step,
+            tool: tu.name,
+            input,
+            ok: true,
+            result: tu.name === 'snapshot' ? '(snapshot)' : text
+          });
           log(`[${step}] ${tu.name} ${shownInput}  ok`);
           toolResults.push({ type: 'tool_result', tool_use_id: tu.id, content: out });
         } catch (e) {
-          const msg = redact(e instanceof ToolError ? e.message : `Error: ${(e as Error).message.split('\n')[0]}`, account);
+          const msg = redact(
+            e instanceof ToolError ? e.message : `Error: ${(e as Error).message.split('\n')[0]}`,
+            account
+          );
           result.steps.push({ step, tool: tu.name, input, ok: false, result: msg });
           log(`[${step}] ${tu.name} ${shownInput}  FAILED: ${msg}`);
           toolResults.push({ type: 'tool_result', tool_use_id: tu.id, content: msg, is_error: true });
         }
       }
       // Two turns before the step limit, ask for the verdict so the checks done so far aren't lost.
-      const wrapUp: Anthropic.Beta.BetaTextBlockParam[] = !finished && step === limit - 2
-        ? [{ type: 'text', text: 'Only 2 turns are left. Call finish now with every check you completed; mark the checks you could not reach as not done in the summary.' }]
-        : [];
+      const wrapUp: Anthropic.Beta.BetaTextBlockParam[] =
+        !finished && step === limit - 2
+          ? [
+              {
+                type: 'text',
+                text: 'Only 2 turns are left. Call finish now with every check you completed; mark the checks you could not reach as not done in the summary.'
+              }
+            ]
+          : [];
       messages.push({ role: 'user', content: [...toolResults, ...wrapUp] });
     }
 
@@ -870,8 +1142,11 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
     // Explain the failed requests (re-checking with this run's login) before the browser closes.
     if (session.requestFailures.length) {
       const issues = groupFailures(session.requestFailures);
-      result.requestIssues = (session.context ? await recheckIssues(issues, session.context.request).catch(() => issues.map(({ fullUrl, ...i }) => i)) : issues.map(({ fullUrl, ...i }) => i))
-        .map(i => ({ ...i, recheck: i.recheck && redact(i.recheck, account) }));
+      result.requestIssues = (
+        session.context
+          ? await recheckIssues(issues, session.context.request).catch(() => issues.map(({ fullUrl, ...i }) => i))
+          : issues.map(({ fullUrl, ...i }) => i)
+      ).map(i => ({ ...i, recheck: i.recheck && redact(i.recheck, account) }));
     }
     await session.close();
     await writeFile(`${outputDir}/report.json`, JSON.stringify(result, null, 2));
@@ -892,7 +1167,9 @@ function toMarkdown(r: PromptRunResult) {
     `Device: ${r.device?.label ?? 'desktop'} | Model: ${r.model} | Mutations: ${r.mutationsAllowed ? 'enabled' : 'disabled'} | Tokens in/out: ${r.usage.input}/${r.usage.output} (cache read ${r.usage.cacheRead}, cache write ${r.usage.cacheWrite ?? 'n/a'}) | Est. cost: ${formatCost(r.cost)}`,
     '',
     '## Checks',
-    ...(r.checks.length ? r.checks.map(c => `- ${c.passed ? 'PASS' : 'FAIL'} ${sourceMark(c.source).icon} **${c.name}**: ${c.evidence}`) : ['- (none reported)']),
+    ...(r.checks.length
+      ? r.checks.map(c => `- ${c.passed ? 'PASS' : 'FAIL'} ${sourceMark(c.source).icon} **${c.name}**: ${c.evidence}`)
+      : ['- (none reported)']),
     '',
     '## Steps',
     ...r.steps.map(s => `${s.step}. \`${s.tool}\` ${JSON.stringify(s.input)} -> ${s.ok ? '' : 'FAILED: '}${s.result}`),

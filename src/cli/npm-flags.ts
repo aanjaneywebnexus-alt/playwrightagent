@@ -30,7 +30,12 @@ export const looksLike = {
  * The flag's value. Unchanged unless npm left it as "true"; then the first word in `words` that
  * `fits` is taken out of `words` and returned. Exits with a clear message when there is none.
  */
-export function recoverFlag(value: string | undefined, flag: string, words: string[], fits: (w: string) => boolean): string | undefined {
+export function recoverFlag(
+  value: string | undefined,
+  flag: string,
+  words: string[],
+  fits: (w: string) => boolean
+): string | undefined {
   if (value !== 'true') return value;
   const i = words.findIndex(fits);
   if (i < 0) {

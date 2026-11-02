@@ -40,10 +40,18 @@ export function apiLogin(role, tags = {}) {
   const res = http.post(
     `${API_URL}/api/v1/auth/login`,
     JSON.stringify({ email: c.email, password: c.password, deviceId: DEVICE_IDS[role] }),
-    { headers: { 'Content-Type': 'application/json', 'User-Agent': userAgent() }, tags: { name: 'POST /auth/login', ...tags }, timeout: '20s' }
+    {
+      headers: { 'Content-Type': 'application/json', 'User-Agent': userAgent() },
+      tags: { name: 'POST /auth/login', ...tags },
+      timeout: '20s'
+    }
   );
   if (res.status !== 200) return null;
-  try { return res.json('accessToken') || null; } catch { return null; }
+  try {
+    return res.json('accessToken') || null;
+  } catch {
+    return null;
+  }
 }
 
 export function authHeaders(token) {

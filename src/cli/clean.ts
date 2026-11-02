@@ -24,11 +24,12 @@ const args = process.argv.slice(2);
 const apply = args.includes('--yes') || process.env.npm_config_yes === 'true';
 const keepArg = args.indexOf('--keep');
 const keep = Number(keepArg >= 0 ? args[keepArg + 1] : process.env.npm_config_keep || process.env.CLEAN_KEEP || 10);
-if (!Number.isInteger(keep) || keep < 0) throw new Error(`--keep must be a whole number, got "${args[keepArg + 1] ?? process.env.npm_config_keep}".`);
+if (!Number.isInteger(keep) || keep < 0)
+  throw new Error(`--keep must be a whole number, got "${args[keepArg + 1] ?? process.env.npm_config_keep}".`);
 
 const remove: string[] = [];
-const list = async (dir: string) => existsSync(dir) ? (await readdir(dir)).sort().reverse() : [];
-const readJson = async (file: string) => existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : undefined;
+const list = async (dir: string) => (existsSync(dir) ? (await readdir(dir)).sort().reverse() : []);
+const readJson = async (file: string) => (existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : undefined);
 
 /** Run folders/files are named with a timestamp after the prefix, so name order is age order. */
 function oldRuns(names: string[], prefix: RegExp, protect = new Set<string>()) {
@@ -48,7 +49,11 @@ for (const s of oldSuites) remove.push(path.join('artifacts/site-runs', s));
 
 // Prompt runs: keep Jira-filed ones and ones a saved test came from.
 const savedTests = existsSync('tests/generated')
-  ? (await Promise.all((await readdir('tests/generated')).map(f => readFile(path.join('tests/generated', f), 'utf8').catch(() => '')))).join('\n')
+  ? (
+      await Promise.all(
+        (await readdir('tests/generated')).map(f => readFile(path.join('tests/generated', f), 'utf8').catch(() => ''))
+      )
+    ).join('\n')
   : '';
 const runs = await list('artifacts/prompt-runs');
 for (const r of runs.filter(r => r.startsWith('PROMPT-'))) {
@@ -63,13 +68,18 @@ for (const r of oldRuns(await list('artifacts/load'), /^LOAD-/)) remove.push(pat
 // Journey runs: a folder of screenshots plus a <run-id>.json history next to it.
 const e2e = await list('artifacts/e2e');
 const journeyIds = [...new Set(e2e.filter(n => /^QA-/.test(n)).map(n => n.replace(/\.json$/, '')))];
-for (const id of journeyIds.slice(keep)) for (const n of [id, `${id}.json`]) if (e2e.includes(n)) remove.push(path.join('artifacts/e2e', n));
+for (const id of journeyIds.slice(keep))
+  for (const n of [id, `${id}.json`]) if (e2e.includes(n)) remove.push(path.join('artifacts/e2e', n));
 // Left over from the removed JSON workflow runner (tests/e2e.spec.ts).
 for (const n of e2e.filter(n => /^E2E-\d+-/.test(n))) remove.push(path.join('artifacts/e2e', n));
 
 // Synthetic test data: only the newest set is used (unless TEST_*_FILE names another file).
 const dataDir = process.env.TEST_DATA_DIR || 'fixtures/generated';
-const pinned = new Set(Object.entries(process.env).filter(([k, v]) => /^TEST_\w+_FILE$/.test(k) && v).map(([, v]) => path.resolve(v!)));
+const pinned = new Set(
+  Object.entries(process.env)
+    .filter(([k, v]) => /^TEST_\w+_FILE$/.test(k) && v)
+    .map(([, v]) => path.resolve(v!))
+);
 const dataFiles = await list(dataDir);
 const sets = [...new Set(dataFiles.map(f => f.match(/^(QA-\d+-[a-z0-9]+)-/)?.[1]).filter(Boolean))] as string[];
 for (const set of sets.slice(1)) {
@@ -87,14 +97,20 @@ async function size(p: string): Promise<number> {
 
 const bytes = (await Promise.all(remove.map(size))).reduce((a, b) => a + b, 0);
 const mb = (bytes / 1024 / 1024).toFixed(1);
-const byFolder = remove.reduce<Record<string, number>>((m, p) => ({ ...m, [path.dirname(p)]: (m[path.dirname(p)] ?? 0) + 1 }), {});
+const byFolder = remove.reduce<Record<string, number>>(
+  (m, p) => ({ ...m, [path.dirname(p)]: (m[path.dirname(p)] ?? 0) + 1 }),
+  {}
+);
 
 if (!remove.length) {
   console.log(`Nothing to clean (keeping the newest ${keep} runs per folder).`);
 } else if (!apply) {
   console.log(`Would remove ${remove.length} items (${mb} MB), keeping the newest ${keep} runs per folder:`);
   for (const [dir, n] of Object.entries(byFolder)) console.log(`  ${dir}: ${n}`);
-  if (protectedRuns.size) console.log(`Kept regardless: ${protectedRuns.size} prompt runs (in Jira, saved as tests, or part of a kept site suite).`);
+  if (protectedRuns.size)
+    console.log(
+      `Kept regardless: ${protectedRuns.size} prompt runs (in Jira, saved as tests, or part of a kept site suite).`
+    );
   console.log('\nNothing was deleted. Run "npm run clean -- --yes" to remove them.');
 } else {
   for (const p of remove) await rm(p, { recursive: true, force: true });

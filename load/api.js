@@ -15,9 +15,11 @@ const ENDPOINT_P95 = Number(__ENV.LOAD_ENDPOINT_P95_MS || 3000);
 // One threshold per endpoint, so the summary breaks timings down by endpoint
 // and the run fails if any single endpoint is slow.
 const endpointThresholds = {};
-for (const pages of Object.values(JOURNEYS)) for (const paths of Object.values(pages)) for (const p of paths) {
-  endpointThresholds[`http_req_duration{name:${endpointName(p)}}`] = [`p(95)<${ENDPOINT_P95}`];
-}
+for (const pages of Object.values(JOURNEYS))
+  for (const paths of Object.values(pages))
+    for (const p of paths) {
+      endpointThresholds[`http_req_duration{name:${endpointName(p)}}`] = [`p(95)<${ENDPOINT_P95}`];
+    }
 
 export const options = {
   scenarios: {
@@ -59,13 +61,25 @@ export function apiUsers(data) {
 function fetchPage(role, paths, data, retried = false) {
   const token = vuTokens[role] || data.tokens[role];
   // Browsers load a page's API calls in parallel, so use http.batch.
-  const res = http.batch(paths.map(p => ['GET', `${API_URL}/api/v1${p}`, null, {
-    headers: authHeaders(token), tags: { name: endpointName(p), role }, timeout: '30s'
-  }]));
+  const res = http.batch(
+    paths.map(p => [
+      'GET',
+      `${API_URL}/api/v1${p}`,
+      null,
+      {
+        headers: authHeaders(token),
+        tags: { name: endpointName(p), role },
+        timeout: '30s'
+      }
+    ])
+  );
   if (!retried && res.some(r => r.status === 401)) {
     // Token expired during a long run: log this VU in again, once.
     const fresh = apiLogin(role, { phase: 'relogin' });
-    if (fresh) { vuTokens[role] = fresh; return fetchPage(role, paths, data, true); }
+    if (fresh) {
+      vuTokens[role] = fresh;
+      return fetchPage(role, paths, data, true);
+    }
   }
   return res;
 }

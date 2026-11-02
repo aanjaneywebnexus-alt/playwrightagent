@@ -2,7 +2,15 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { PromptRunResult } from './agent.js';
-import { groupFailures, kindOf, parseLegacy, RATING_MARK, type Rating, type RequestFailure, type RequestIssue } from './requests.js';
+import {
+  groupFailures,
+  kindOf,
+  parseLegacy,
+  RATING_MARK,
+  type Rating,
+  type RequestFailure,
+  type RequestIssue
+} from './requests.js';
 
 // ======================================================
 // RUNNING LIST OF REQUEST PROBLEMS (artifacts/request-issues/)
@@ -27,7 +35,11 @@ export type RegisterEntry = Omit<RequestIssue, 'count' | 'steps'> & {
 };
 type Register = { entries: Record<string, RegisterEntry>; sites: Record<string, Seen> };
 
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const esc = (v: unknown) =>
+  String(v ?? '').replace(
+    /[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!
+  );
 const RATING_ORDER: Record<Rating, number> = { bug: 0, check: 1, harmless: 2 };
 
 /** PROMPT-20261028113708-... -> 2026-10-28T11:37:08Z (run ids carry their UTC start time). */
@@ -48,7 +60,9 @@ async function load(): Promise<Register> {
 }
 
 function merge(reg: Register, run: PromptRunResult) {
-  const site = run.site ?? (process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'https://skillpassport.hireacoder.in').replace(/\/$/, '');
+  const site =
+    run.site ??
+    (process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'https://skillpassport.hireacoder.in').replace(/\/$/, '');
   const at = runTime(run.runId);
   const seen = { runId: run.runId, at };
   if (!reg.sites[site] || reg.sites[site].at < at) reg.sites[site] = seen;
@@ -56,7 +70,14 @@ function merge(reg: Register, run: PromptRunResult) {
     const { count, steps, ...rest } = i;
     const e = reg.entries[i.key];
     if (!e) {
-      reg.entries[i.key] = { ...rest, site, firstSeen: seen, lastSeen: seen, runCounts: { [run.runId]: count }, ...(run.jira ? { jira: run.jira.key } : {}) };
+      reg.entries[i.key] = {
+        ...rest,
+        site,
+        firstSeen: seen,
+        lastSeen: seen,
+        runCounts: { [run.runId]: count },
+        ...(run.jira ? { jira: run.jira.key } : {})
+      };
       continue;
     }
     e.runCounts[run.runId] = count;
@@ -65,7 +86,13 @@ function merge(reg: Register, run: PromptRunResult) {
     if (at >= e.lastSeen.at) {
       // The newest run's explanation wins (it may have a re-check the older ones lacked).
       e.lastSeen = seen;
-      Object.assign(e, { what: i.what, why: i.why, fixBy: i.fixBy, rating: i.rating, resourceType: i.resourceType === 'other' ? e.resourceType : i.resourceType });
+      Object.assign(e, {
+        what: i.what,
+        why: i.why,
+        fixBy: i.fixBy,
+        rating: i.rating,
+        resourceType: i.resourceType === 'other' ? e.resourceType : i.resourceType
+      });
       if (i.recheck) e.recheck = i.recheck;
     }
     if (run.jira) e.jira = run.jira.key;
@@ -102,22 +129,41 @@ async function save(reg: Register) {
 }
 
 function render(reg: Register): string {
-  const entries = Object.values(reg.entries).map(e => {
-    const latest = reg.sites[e.site];
-    const stale = !!latest && e.lastSeen.at < latest.at;
-    return { e, stale, runs: Object.keys(e.runCounts).length, total: Object.values(e.runCounts).reduce((a, b) => a + b, 0) };
-  }).sort((a, b) => Number(a.stale) - Number(b.stale) || RATING_ORDER[a.e.rating] - RATING_ORDER[b.e.rating] || b.e.lastSeen.at.localeCompare(a.e.lastSeen.at));
+  const entries = Object.values(reg.entries)
+    .map(e => {
+      const latest = reg.sites[e.site];
+      const stale = !!latest && e.lastSeen.at < latest.at;
+      return {
+        e,
+        stale,
+        runs: Object.keys(e.runCounts).length,
+        total: Object.values(e.runCounts).reduce((a, b) => a + b, 0)
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(a.stale) - Number(b.stale) ||
+        RATING_ORDER[a.e.rating] - RATING_ORDER[b.e.rating] ||
+        b.e.lastSeen.at.localeCompare(a.e.lastSeen.at)
+    );
   const active = entries.filter(x => !x.stale);
   const count = (r: Rating) => active.filter(x => x.e.rating === r).length;
-  const runLink = (s: Seen) => existsSync(path.join(RUNS_DIR, s.runId)) ? `<a href="../prompt-runs/${esc(s.runId)}/report.html">${esc(s.at.slice(0, 16).replace('T', ' '))}</a>` : esc(s.at.slice(0, 16).replace('T', ' '));
-  const rows = entries.map(({ e, stale, runs, total }) => `<tr class="${stale ? 'stale' : ''}">
+  const runLink = (s: Seen) =>
+    existsSync(path.join(RUNS_DIR, s.runId))
+      ? `<a href="../prompt-runs/${esc(s.runId)}/report.html">${esc(s.at.slice(0, 16).replace('T', ' '))}</a>`
+      : esc(s.at.slice(0, 16).replace('T', ' '));
+  const rows = entries
+    .map(
+      ({ e, stale, runs, total }) => `<tr class="${stale ? 'stale' : ''}">
 <td>${esc(RATING_MARK[e.rating])}${stale ? `<br><span class="muted">not seen in the latest run on this site</span>` : ''}</td>
 <td><b>${esc(kindOf(e.resourceType))}</b> ${esc(e.method)} <code>${esc(e.url)}</code><br><span class="muted">${esc(e.outcome)}${e.recheck ? ` · re-check: ${esc(e.recheck)}` : ''}</span></td>
 <td>${esc(e.what)} ${esc(e.why)}<br><span class="muted">Fix by: ${esc(e.fixBy)}</span></td>
 <td>${runLink(e.firstSeen)}</td><td>${runLink(e.lastSeen)}</td>
 <td>${runs} run${runs === 1 ? '' : 's'}<br><span class="muted">${total}× in all</span></td>
 <td class="muted">${e.pages.map(p => esc(p.replace(/^https?:\/\/[^/]+/, '') || '/')).join('<br>')}</td>
-<td>${e.jira ? esc(e.jira) : ''}</td></tr>`).join('');
+<td>${e.jira ? esc(e.jira) : ''}</td></tr>`
+    )
+    .join('');
   return `<!doctype html><meta charset="utf-8"><title>Request problems</title>
 <style>
 body{font:14px/1.5 system-ui,Segoe UI,sans-serif;max-width:1300px;margin:24px auto;padding:0 16px;color:#1f2328}

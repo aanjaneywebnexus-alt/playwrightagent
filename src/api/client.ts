@@ -6,7 +6,11 @@ import { JOURNEYS } from '../../load/lib/journeys.js';
 // Helpers for the API test suite (tests/api). Tests call the SkillPassport REST
 // API directly, with no browser: one endpoint, one behavior per test.
 
-export const API_URL = (process.env.API_BASE_URL || process.env.LOAD_API_URL || 'https://skillpassportapi.hireacoder.in').replace(/\/+$/, '') + '/api/v1';
+export const API_URL =
+  (process.env.API_BASE_URL || process.env.LOAD_API_URL || 'https://skillpassportapi.hireacoder.in').replace(
+    /\/+$/,
+    ''
+  ) + '/api/v1';
 export const API_MAX_MS = Number(process.env.API_MAX_MS || 2000);
 
 // Roles that have API journeys (the recruiter/reviewer job-company roles have none recorded yet).
@@ -14,9 +18,12 @@ export const API_ROLES = Object.keys(JOURNEYS) as Role[];
 
 // The API requires a UUID deviceId; same fixed ids as the load tests.
 const DEVICE_IDS: Record<string, string> = {
-  candidate: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e01', superAdmin: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e02',
-  jobCompanyAdmin: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e03', jobCompanyRecruiter: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e04',
-  jobCompanyReviewer: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e05', verifierCompany: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e06',
+  candidate: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e01',
+  superAdmin: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e02',
+  jobCompanyAdmin: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e03',
+  jobCompanyRecruiter: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e04',
+  jobCompanyReviewer: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e05',
+  verifierCompany: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e06',
   reviewerCompany: '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e07'
 };
 export const deviceIdFor = (role: string) => DEVICE_IDS[role] ?? '6b1f0c2e-4a51-4c8e-9a0d-1f3b5c7d9e00';
@@ -26,13 +33,18 @@ const tokens = new Map<string, Promise<string | null>>();
 
 export function tokenFor(request: APIRequestContext, role: Role): Promise<string | null> {
   if (!tokens.has(role)) {
-    tokens.set(role, (async () => {
-      const c = credentialsFor(role);
-      if (!c) return null;
-      const res = await request.post(`${API_URL}/auth/login`, { data: { email: c.email, password: c.password, deviceId: deviceIdFor(role) } });
-      if (res.status() !== 200) return null;
-      return (await res.json()).accessToken ?? null;
-    })());
+    tokens.set(
+      role,
+      (async () => {
+        const c = credentialsFor(role);
+        if (!c) return null;
+        const res = await request.post(`${API_URL}/auth/login`, {
+          data: { email: c.email, password: c.password, deviceId: deviceIdFor(role) }
+        });
+        if (res.status() !== 200) return null;
+        return (await res.json()).accessToken ?? null;
+      })()
+    );
   }
   return tokens.get(role)!;
 }
@@ -49,7 +61,8 @@ const SHARED = /^\/(auth\/me|notifications|lookups|country-master|company\/profi
 /** One path per route (first query variant) used only by this role. */
 export function roleOnlyEndpoints(role: string): string[] {
   const byRoute = new Map<string, string>();
-  for (const p of endpointsFor(role)) if (!SHARED.test(p) && !byRoute.has(p.split('?')[0])) byRoute.set(p.split('?')[0], p);
+  for (const p of endpointsFor(role))
+    if (!SHARED.test(p) && !byRoute.has(p.split('?')[0])) byRoute.set(p.split('?')[0], p);
   return [...byRoute.values()];
 }
 

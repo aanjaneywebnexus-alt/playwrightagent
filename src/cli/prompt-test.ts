@@ -34,10 +34,22 @@ const files: string[] = [];
 const rest: string[] = [];
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--headed' || args[i] === '--no-open') continue;
-  if (args[i] === '--file') { files.push(args[++i]); continue; }
-  if (args[i] === '--device' || args[i] === '--devices') { deviceSpec = args[++i]; continue; }
-  if (args[i] === '--model') { model = args[++i]; continue; }
-  if (args[i] === '--role') { role = args[++i]; continue; }
+  if (args[i] === '--file') {
+    files.push(args[++i]);
+    continue;
+  }
+  if (args[i] === '--device' || args[i] === '--devices') {
+    deviceSpec = args[++i];
+    continue;
+  }
+  if (args[i] === '--model') {
+    model = args[++i];
+    continue;
+  }
+  if (args[i] === '--role') {
+    role = args[++i];
+    continue;
+  }
   rest.push(args[i]);
 }
 // PowerShell: npm may have left these as "true" with the value among the loose words.
@@ -55,19 +67,31 @@ const openEach = autoOpen && devices.length === 1;
 
 async function finishRun(r: PromptRunResult) {
   const link = await autoFile(r);
-  if (link) { r.jira = link; await writeHtmlReport(r); }
+  if (link) {
+    r.jira = link;
+    await writeHtmlReport(r);
+  }
   console.log(`\n=== ${r.status.toUpperCase()} [${r.device.id}] === ${r.summary}`);
-  for (const c of r.checks) console.log(`  ${c.passed ? 'PASS' : 'FAIL'} ${sourceMark(c.source).icon} ${c.name} - ${c.evidence}`);
+  for (const c of r.checks)
+    console.log(`  ${c.passed ? 'PASS' : 'FAIL'} ${sourceMark(c.source).icon} ${c.name} - ${c.evidence}`);
   if (r.checks.length) console.log('  (✅ measured by code · 👁 AI judged a screenshot · 💬 AI judged the page)');
   console.log(`Report: ${path.resolve(r.outputDir, 'report.html')}`);
-  console.log(`All runs: ${path.resolve('artifacts/prompt-runs/index.html')}  (tokens in/out ${r.usage.input}/${r.usage.output}, est. cost ${formatCost(r.cost)} on ${r.model})\n`);
+  console.log(
+    `All runs: ${path.resolve('artifacts/prompt-runs/index.html')}  (tokens in/out ${r.usage.input}/${r.usage.output}, est. cost ${formatCost(r.cost)} on ${r.model})\n`
+  );
   if (openEach) openInBrowser(path.resolve(r.outputDir, 'report.html'));
 }
 
 function openInBrowser(file: string) {
-  const [cmd, cmdArgs] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', file]]
-    : process.platform === 'darwin' ? ['open', [file]] : ['xdg-open', [file]];
-  spawn(cmd, cmdArgs, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+  const [cmd, cmdArgs] =
+    process.platform === 'win32'
+      ? ['cmd', ['/c', 'start', '""', file]]
+      : process.platform === 'darwin'
+        ? ['open', [file]]
+        : ['xdg-open', [file]];
+  spawn(cmd, cmdArgs, { detached: true, stdio: 'ignore' })
+    .on('error', () => {})
+    .unref();
 }
 
 // In Windows PowerShell, npm.ps1 swallows the `--`, so npm takes `--file` as its own
@@ -93,7 +117,9 @@ async function runOnDevices(p: string) {
     const r = await runPromptTest(p, { headed, device: d.id, model, role: role as Role | undefined });
     await finishRun(r);
     if (r.status !== 'passed') failed++;
-    table.push(`${r.status.toUpperCase().padEnd(10)} ${d.id.padEnd(8)} ${String(r.checks.filter(c => c.passed).length + '/' + r.checks.length + ' checks').padEnd(12)} ${p.replace(/\s+/g, ' ').slice(0, 60)}`);
+    table.push(
+      `${r.status.toUpperCase().padEnd(10)} ${d.id.padEnd(8)} ${String(r.checks.filter(c => c.passed).length + '/' + r.checks.length + ' checks').padEnd(12)} ${p.replace(/\s+/g, ' ').slice(0, 60)}`
+    );
   }
 }
 
@@ -101,7 +127,9 @@ if (prompts.length) {
   for (const p of prompts) await runOnDevices(p);
 } else {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  console.log(`Devices: ${devices.map(d => d.id).join(', ')}. Type a test prompt and press Enter (empty line or "exit" to quit).`);
+  console.log(
+    `Devices: ${devices.map(d => d.id).join(', ')}. Type a test prompt and press Enter (empty line or "exit" to quit).`
+  );
   while (true) {
     const p = (await rl.question('\ntest> ')).trim();
     if (!p || p === 'exit') break;

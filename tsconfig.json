@@ -5,15 +5,8 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "noEmit": true,
-    "types": [
-      "node",
-      "@playwright/test"
-    ],
+    "types": ["node", "@playwright/test"],
     "skipLibCheck": true
   },
-  "include": [
-    "playwright.config.ts",
-    "src/**/*.ts",
-    "tests/**/*.ts"
-  ]
+  "include": ["playwright.config.ts", "src/**/*.ts", "tests/**/*.ts"]
 }

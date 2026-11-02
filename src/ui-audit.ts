@@ -323,30 +323,47 @@ const HIDE_OVERLAYS = '#__qa-watch, #__qa-audit { display: none !important; }';
 type Scroller = { top: number; height: number; view: number; inner: boolean };
 
 // Run `each` once per screen, top to bottom (at most `max` screens), then scroll back to where the page was.
-async function eachScreen(page: Page, max: number, each: (index: number, shiftY: number) => Promise<void>): Promise<void> {
-  const s = await page.evaluate(`(${SCROLLER_SCRIPT})()`).catch(() => null) as Scroller | null;
+async function eachScreen(
+  page: Page,
+  max: number,
+  each: (index: number, shiftY: number) => Promise<void>
+): Promise<void> {
+  const s = (await page.evaluate(`(${SCROLLER_SCRIPT})()`).catch(() => null)) as Scroller | null;
   if (!s) return;
   const screens = Math.max(1, Math.min(max, Math.ceil(s.height / Math.max(1, s.view))));
   try {
     for (let i = 0; i < screens; i++) {
       let at = s.top;
       if (screens > 1) {
-        at = await page.evaluate(y => { const el = (window as any).__qaScroller; el.scrollTop = y; return el.scrollTop as number; }, i * s.view);
+        at = await page.evaluate(y => {
+          const el = (window as any).__qaScroller;
+          el.scrollTop = y;
+          return el.scrollTop as number;
+        }, i * s.view);
         await page.waitForTimeout(150);
       }
       await each(i, s.inner ? at - s.top : 0);
       if (at + s.view >= s.height - 2) break;
     }
   } finally {
-    if (screens > 1) await page.evaluate(y => { (window as any).__qaScroller.scrollTop = y; }, s.top).catch(() => {});
+    if (screens > 1)
+      await page
+        .evaluate(y => {
+          (window as any).__qaScroller.scrollTop = y;
+        }, s.top)
+        .catch(() => {});
   }
 }
 
 async function measure(page: Page): Promise<UiIssue[]> {
   const found = new Map<string, UiIssue>();
   await eachScreen(page, MAX_SCREENS, async (i, shiftY) => {
-    const issues = await page.evaluate(`(${AUDIT_SCRIPT})(${JSON.stringify({ full: i === 0, shiftY })})`).then(r => r as UiIssue[], () => []);
-    for (const issue of issues) if (!found.has(issue.key ?? issue.message)) found.set(issue.key ?? issue.message, issue);
+    const issues = await page.evaluate(`(${AUDIT_SCRIPT})(${JSON.stringify({ full: i === 0, shiftY })})`).then(
+      r => r as UiIssue[],
+      () => []
+    );
+    for (const issue of issues)
+      if (!found.has(issue.key ?? issue.message)) found.set(issue.key ?? issue.message, issue);
   });
   return [...found.values()];
 }
@@ -367,7 +384,9 @@ export async function findUiIssues(page: Page): Promise<UiIssue[]> {
 const aiReviewed = new Map<string, Set<string>>();
 
 async function aiReview(page: Page, where: string, measured: UiIssue[], testId: string): Promise<UiIssue[]> {
-  const signature = await page.evaluate(() => location.pathname + '|' + (document.body?.innerText ?? '').slice(0, 4000)).catch(() => '');
+  const signature = await page
+    .evaluate(() => location.pathname + '|' + (document.body?.innerText ?? '').slice(0, 4000))
+    .catch(() => '');
   const key = createHash('sha1').update(signature).digest('hex');
   const done = aiReviewed.get(testId) ?? new Set<string>();
   aiReviewed.set(testId, done);
@@ -384,12 +403,17 @@ export async function reviewWithAi(page: Page, where: string, measured: UiIssue[
     shots.push(await page.screenshot({ type: 'jpeg', quality: 70, style: HIDE_OVERLAYS }));
   });
   if (!shots.length) return [];
-  const size = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const size = page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
   const found = await reviewScreens(shots, {
-    where, url: page.url().replace(/[?#].*$/, ''), viewport: `${size.width}x${size.height}`, known: measured.map(m => m.message)
+    where,
+    url: page.url().replace(/[?#].*$/, ''),
+    viewport: `${size.width}x${size.height}`,
+    known: measured.map(m => m.message)
   });
   return found.map(f => ({
-    kind: `ai:${f.category}`, severity: f.severity, rects: [],
+    kind: `ai:${f.category}`,
+    severity: f.severity,
+    rects: [],
     message: `[${f.severity}] ${f.description} (where: ${f.where}${shots.length > 1 ? `, screen ${f.screen} of ${shots.length}` : ''})`
   }));
 }
@@ -399,8 +423,12 @@ export async function reviewWithAi(page: Page, where: string, measured: UiIssue[
 export async function auditUi(page: Page, where: string): Promise<UiIssue[]> {
   if (mode === 'off') return [];
   let info: ReturnType<typeof test.info>;
-  try { info = test.info(); } catch { return []; }
-  const measured = [...await findUiIssues(page), ...await findA11yIssues(page)];
+  try {
+    info = test.info();
+  } catch {
+    return [];
+  }
+  const measured = [...(await findUiIssues(page)), ...(await findA11yIssues(page))];
   const issues = [...measured, ...(aiReviewOn ? await aiReview(page, where, measured, info.testId) : [])];
   if (!issues.length) return [];
 
@@ -422,7 +450,13 @@ export async function auditUi(page: Page, where: string): Promise<UiIssue[]> {
   // Low contrast, non-critical accessibility findings and visual changes are reported, not failed;
   // AI findings fail only when rated high severity.
   const failing = fresh.filter(isFailing);
-  if (mode === 'fail' && failing.length) expect.soft(failing.map(i => i.message), `UI issues at "${where}"`).toEqual([]);
+  if (mode === 'fail' && failing.length)
+    expect
+      .soft(
+        failing.map(i => i.message),
+        `UI issues at "${where}"`
+      )
+      .toEqual([]);
   return issues;
 }
 

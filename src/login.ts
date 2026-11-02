@@ -1,8 +1,4 @@
-
-import {
-  expect,
-  type Page
-} from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { watchPage, linger } from './watch.js';
 import { auditUi, clearUiMarks } from './ui-audit.js';
 
@@ -11,11 +7,7 @@ import { auditUi, clearUiMarks } from './ui-audit.js';
 // LOGIN - COMPATIBLE WITH RECORDED ENGINE
 // ======================================================
 
-export async function login(
-  page: Page,
-  email: string,
-  password: string
-): Promise<void> {
+export async function login(page: Page, email: string, password: string): Promise<void> {
   if (!email?.trim()) {
     throw new Error('Login email is missing.');
   }
@@ -68,18 +60,17 @@ export async function login(
   await loginButton.click();
 
   try {
-    await expect(page).not.toHaveURL(
-      /\/login(?:[/?#]|$)/,
-      { timeout: 20000 }
-    );
+    await expect(page).not.toHaveURL(/\/login(?:[/?#]|$)/, { timeout: 20000 });
   } catch (error) {
-    const alerts = await page.locator(
-      '[role="alert"], [data-sonner-toast]'
-    ).allTextContents().catch(() => []);
+    const alerts = await page
+      .locator('[role="alert"], [data-sonner-toast]')
+      .allTextContents()
+      .catch(() => []);
 
-    const validation = await page.locator(
-      '[aria-invalid="true"], [data-slot="form-message"]'
-    ).allTextContents().catch(() => []);
+    const validation = await page
+      .locator('[aria-invalid="true"], [data-slot="form-message"]')
+      .allTextContents()
+      .catch(() => []);
 
     // Avoid logging the form inputs, which contain credentials.
     console.log('\n=== LOGIN FAILURE ===');
@@ -88,11 +79,9 @@ export async function login(
     console.log('Validation:', validation);
     console.log('=== END LOGIN FAILURE ===\n');
 
-    throw new Error(
-      'Login remained on the login page. ' +
-      'Check authentication errors and role configuration.',
-      { cause: error }
-    );
+    throw new Error('Login remained on the login page. ' + 'Check authentication errors and role configuration.', {
+      cause: error
+    });
   }
 
   console.log('Login completed successfully');

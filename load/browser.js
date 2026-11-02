@@ -24,17 +24,40 @@ for (const d of DEVICE_IDS) {
 }
 
 const STAGES = {
-  smoke: [{ duration: '1s', target: DEVICE_IDS.length }, { duration: __ENV.LOAD_DURATION || '1m', target: DEVICE_IDS.length }], // one browser per device
-  load: [{ duration: '1m', target: BROWSER_MAX }, { duration: __ENV.LOAD_DURATION || '3m', target: BROWSER_MAX }, { duration: '30s', target: 0 }],
-  stress: [{ duration: '1m', target: BROWSER_MAX }, { duration: __ENV.LOAD_DURATION || '5m', target: BROWSER_MAX }, { duration: '30s', target: 0 }],
-  spike: [{ duration: '10s', target: BROWSER_MAX }, { duration: __ENV.LOAD_DURATION || '1m', target: BROWSER_MAX }, { duration: '10s', target: 0 }],
-  soak: [{ duration: '1m', target: BROWSER_MAX }, { duration: __ENV.LOAD_DURATION || '30m', target: BROWSER_MAX }, { duration: '30s', target: 0 }]
+  smoke: [
+    { duration: '1s', target: DEVICE_IDS.length },
+    { duration: __ENV.LOAD_DURATION || '1m', target: DEVICE_IDS.length }
+  ], // one browser per device
+  load: [
+    { duration: '1m', target: BROWSER_MAX },
+    { duration: __ENV.LOAD_DURATION || '3m', target: BROWSER_MAX },
+    { duration: '30s', target: 0 }
+  ],
+  stress: [
+    { duration: '1m', target: BROWSER_MAX },
+    { duration: __ENV.LOAD_DURATION || '5m', target: BROWSER_MAX },
+    { duration: '30s', target: 0 }
+  ],
+  spike: [
+    { duration: '10s', target: BROWSER_MAX },
+    { duration: __ENV.LOAD_DURATION || '1m', target: BROWSER_MAX },
+    { duration: '10s', target: 0 }
+  ],
+  soak: [
+    { duration: '1m', target: BROWSER_MAX },
+    { duration: __ENV.LOAD_DURATION || '30m', target: BROWSER_MAX },
+    { duration: '30s', target: 0 }
+  ]
 };
 
 export const options = {
   scenarios: {
     ui: {
-      executor: 'ramping-vus', startVUs: 0, stages: STAGES[PROFILE], gracefulRampDown: '30s', exec: 'uiUsers',
+      executor: 'ramping-vus',
+      startVUs: 0,
+      stages: STAGES[PROFILE],
+      gracefulRampDown: '30s',
+      exec: 'uiUsers',
       options: { browser: { type: 'chromium' } }
     }
   },
@@ -50,7 +73,12 @@ export const options = {
 
 // Pages to visit after login, per role (paths from the live app's navigation).
 const PAGES = {
-  candidate: ['/candidate/applications/find-job', '/candidate/documents', '/candidate/my-assessments', '/candidate/notifications'],
+  candidate: [
+    '/candidate/applications/find-job',
+    '/candidate/documents',
+    '/candidate/my-assessments',
+    '/candidate/notifications'
+  ],
   reviewerCompany: ['/reviewer/reviews', '/reviewer/my-reviews', '/reviewer/forms', '/reviewer/reporting'],
   superAdmin: ['/super-admin'],
   verifierCompany: ['/verifier-company'],

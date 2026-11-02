@@ -4,12 +4,30 @@ export const baseURL = process.env.BASE_URL || 'https://skillpassport.hireacoder
 export const loginPath = process.env.LOGIN_PATH || '/login';
 const prodHosts = ['skillpassport.hireacoder.in', 'skillpassportapi.hireacoder.in'];
 export function isProduction(input: string): boolean {
-  try { const u=new URL(input);return prodHosts.some(h=>u.hostname===h || u.hostname.endsWith('.'+h)); } catch {return true;}
+  try {
+    const u = new URL(input);
+    return prodHosts.some(h => u.hostname === h || u.hostname.endsWith('.' + h));
+  } catch {
+    return true;
+  }
 }
-export function authAllowed(): boolean { return process.env.ENABLE_AUTH_TESTS==='true' && (process.env.HOSTED_TEST_ENV_APPROVED==='true' || (!isProduction(baseURL) || process.env.PRODUCTION_AUTH_APPROVED==='true')); }
+export function authAllowed(): boolean {
+  return (
+    process.env.ENABLE_AUTH_TESTS === 'true' &&
+    (process.env.HOSTED_TEST_ENV_APPROVED === 'true' ||
+      !isProduction(baseURL) ||
+      process.env.PRODUCTION_AUTH_APPROVED === 'true')
+  );
+}
 export function mutationAllowed(): boolean {
-  const v=process.env.WORKFLOW_BASE_URL||'';
-  return !!v && /^https:\/\//.test(v) && process.env.ENABLE_MUTATIONS==='true' && (process.env.HOSTED_TEST_ENV_APPROVED==='true' || !isProduction(v)) && !productionGuard(v,'Data-changing tests');
+  const v = process.env.WORKFLOW_BASE_URL || '';
+  return (
+    !!v &&
+    /^https:\/\//.test(v) &&
+    process.env.ENABLE_MUTATIONS === 'true' &&
+    (process.env.HOSTED_TEST_ENV_APPROVED === 'true' || !isProduction(v)) &&
+    !productionGuard(v, 'Data-changing tests')
+  );
 }
 
 // Production guard: the .env flags alone (ENABLE_MUTATIONS, RUN_E2E, LOAD_TEST_APPROVED) are not
@@ -19,7 +37,11 @@ export function mutationAllowed(): boolean {
 export function productionGuard(target: string, what: string): string | null {
   if (!isProduction(target)) return null;
   let host = target;
-  try { host = new URL(target).hostname; } catch { /* reported as-is below */ }
+  try {
+    host = new URL(target).hostname;
+  } catch {
+    /* reported as-is below */
+  }
   const confirmed = (process.env.PRODUCTION_CONFIRM || '').split(',').map(h => h.trim().toLowerCase());
   if (confirmed.includes(host.toLowerCase())) return null;
   return `${what} against the LIVE site ${host} are blocked by the production guard. If you really mean to, set PRODUCTION_CONFIRM=${host} in .env (or for this one run).`;
