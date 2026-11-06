@@ -222,7 +222,7 @@ Safety: Claude logs in by **role name** only (passwords stay in `.env`); it cann
 
 ### Save a passed prompt run as a reusable test
 
-A passed AI run can be saved as a normal Playwright test, so you can re-run it for free, without the AI, as often as you like. Saving is always a separate, deliberate command; runs never save themselves.
+A passed AI run is saved as a normal Playwright test, so you can re-run it for free, without the AI, as often as you like. `npm run prompt` and `npm run site` do this automatically after every passed run (each `site` test case is named after its title). Add `--no-save` to a run, or set `AUTO_SAVE_TESTS=false` in `.env`, to turn that off. Automatic saving follows every rule below, so it never replaces a test already saved for the same prompt. Use `prompt:save -- <run> --replace` for that. You can also save a run by hand:
 
 ```powershell
 npm run prompt:save -- latest                                   # the most recent prompt run
@@ -231,11 +231,11 @@ npm run prompt:save -- latest --replace                         # swap the saved
 npm run test:generated                                          # run every saved test (no AI, no cost)
 ```
 
-The test is written to `tests/generated/<name>.spec.ts`. It repeats the run's successful actions and finds elements exactly the way the agent did (`src/replay.ts`). Every "text is visible" check the agent made becomes an assertion, plus a check of the page the run ended on. Logins use the accounts in `.env` when the test runs, so passwords are never written into the file. Tests that change data are skipped unless data changes are allowed (`mutationAllowed()` for SkillPassport, `SITE_ALLOW_SUBMIT=true` for other sites).
+The test is written to `tests/generated/<name>.spec.ts`, with `<name>.md` next to it: the same test written out as a test case (objective, steps, expected results, source run) for people to read. It repeats the run's successful actions and finds elements exactly the way the agent did (`src/replay.ts`). Every "text is visible" check the agent made becomes an assertion, plus a check of the page the run ended on. Detours the agent took on its way (pages and clicks it went through before navigating straight to the right page) are left out; if the test then fails, it is saved with every step instead. Numbers that come from live data are loosened, unless the prompt asks for that exact number, so adding a record doesn't break the test. A `count` check ("2 job cards") is replayed as "at least 1". Expected text with a number in it ("2 jobs found") matches any number. Logins use the accounts in `.env` when the test runs, so passwords are never written into the file. Tests that change data are skipped unless data changes are allowed (`mutationAllowed()` for SkillPassport, `SITE_ALLOW_SUBMIT=true` for other sites).
 
 To keep `tests/generated/` free of duplicates and bad tests, `prompt:save` refuses:
 - runs that didn't pass, bug hunts, and runs that load test or upload files
-- runs with nothing to check: no confirmed visible text and no page change
+- runs with no check a test can replay: no passed `verify` and no confirmed visible text (ending on the right page alone isn't enough). Checks the AI only judged by eye are listed in both files as not checked by the test
 - a run identical to a test already saved, tracked by fingerprint in `tests/generated/index.json`
 - a second test for the same prompt, site and device, unless `--replace`
 - a test that fails when replayed once straight after saving; it's deleted again. `--no-verify` skips the replay, e.g. for a test that's skipped here.

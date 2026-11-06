@@ -108,7 +108,7 @@ export async function writeHtmlReport(r: PromptRunResult) {
 ${r.jira ? `<p>Jira: <a href="${esc(r.jira.url)}" target="_blank">${esc(r.jira.key)}</a> (${esc(r.jira.action)})</p>` : ''}
 <div class="prompt">${esc(r.prompt)}</div>
 <h2>Summary</h2><p>${esc(r.summary)}</p>
-<p class="muted">Device ${esc(r.device?.label ?? 'desktop')} · Model ${esc(r.model)} · mutations ${r.mutationsAllowed ? 'enabled' : 'disabled'} · tokens in/out ${r.usage.input}/${r.usage.output} (cache read ${r.usage.cacheRead}, cache write ${r.usage.cacheWrite ?? 'not recorded'}) · <strong>est. cost ${esc(runCost(r).text)}</strong></p>
+<p class="muted">Device ${esc(r.device?.label ?? 'desktop')} · Model ${esc(r.model)} · mutations ${r.mutationsAllowed ? 'enabled' : 'disabled'} · tokens in/out ${r.usage.input}/${r.usage.output} (cache read ${r.usage.cacheRead}, cache write ${r.usage.cacheWrite ?? 'not recorded'}) ${r.snapshots ? ` · snapshots ${r.snapshots.taken} (${r.snapshots.unchanged} unchanged, not re-sent; ${Math.round(r.snapshots.chars / 1000)}k chars sent)` : ''} · <strong>est. cost ${esc(runCost(r).text)}</strong></p>
 ${requests}
 <h2>Checks</h2>${checks}
 <h2>Screenshots</h2>${shots}

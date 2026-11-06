@@ -25,6 +25,8 @@ export type VerifyInput = {
   /** count: how to compare with `number`. */
   compare: 'equals' | 'at_least' | 'at_most' | null;
   number: number | null;
+  /** Saved tests only (never set by the AI): text_visible matches this case-insensitive regular expression instead of text. */
+  pattern?: string;
 };
 
 export type VerifyResult = { passed: boolean; measured: string };
@@ -102,7 +104,11 @@ async function measure(page: Page, v: VerifyInput): Promise<VerifyResult> {
       const bad = need(v, 'text');
       if (bad) throw new Error(bad);
       const r = await poll(async () => ({
-        ok: (await scope(page, v.within).getByText(v.text!).filter({ visible: true }).count()) > 0
+        ok:
+          (await scope(page, v.within)
+            .getByText(v.pattern ? new RegExp(v.pattern, 'i') : v.text!)
+            .filter({ visible: true })
+            .count()) > 0
       }));
       return {
         passed: r.ok,

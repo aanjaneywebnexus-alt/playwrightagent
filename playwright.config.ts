@@ -13,7 +13,9 @@ export default defineConfig({
   timeout: watching ? 600_000 : 45_000,
   expect: { timeout: 10_000 },
   retries: 0,
-  workers: 1,
+  // Test files run side by side (tests inside a file still run in order). Watch mode shows one
+  // browser at a time; data-changing journeys run one at a time (npm run test:journeys).
+  workers: watching ? 1 : Number(process.env.PW_WORKERS) || 3,
   reporter: [
     ['list'],
     ['html', { outputFolder: 'playwright-report', open: 'never' }],

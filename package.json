@@ -21,7 +21,7 @@
     "load:smoke": "tsx src/cli/load.ts mixed smoke",
     "test:roles": "playwright test tests/role-navigation.spec.ts --project=desktop-chromium",
     "roles:summary": "tsx src/cli/summarize.ts",
-    "test:available": "playwright test tests/public.spec.ts tests/authenticated.spec.ts tests/role-navigation.spec.ts",
+    "test:available": "playwright test tests/public.spec.ts tests/authenticated.spec.ts tests/role-navigation.spec.ts --project=desktop-chromium",
     "test:all-safe": "playwright test tests/public.spec.ts tests/authenticated.spec.ts tests/role-navigation.spec.ts --project=desktop-chromium",
     "test:journeys": "playwright test tests/full-journeys.spec.ts --project=desktop-chromium --workers=1",
     "test:documents": "playwright test tests/full-journeys.spec.ts --project=desktop-chromium --grep \"Document verification\"",

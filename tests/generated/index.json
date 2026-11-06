@@ -1,0 +1,10 @@
+[
+  {
+    "file": "tests/generated/open-find-jobs-and-check-the-job-type.spec.ts",
+    "fingerprint": "ce3acb1c8c59",
+    "promptKey": "7b3624c2fb09",
+    "runId": "PROMPT-20261028113708-desktop-4gnqu",
+    "prompt": "Open Find Jobs and check the Job Type filter shows only matching jobs",
+    "savedAt": "2026-11-06T04:45:24.209Z"
+  }
+]

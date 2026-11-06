@@ -13,6 +13,7 @@ import { credentialsFor, roles, type Role } from '../roles.js';
 import { formatCost } from '../prompt/models.js';
 import { looksLike, npmOff, recoverFlag } from './npm-flags.js';
 import { ratingCounts } from '../prompt/requests.js';
+import { autoSave, autoSaveOn } from './auto-save.js';
 
 // Test any website from a short prompt:
 //   npm run site -- https://example.com "check the search and the contact form"
@@ -26,6 +27,7 @@ import { ratingCounts } from '../prompt/requests.js';
 //   --device phone|tablet|laptop|desktop|all|...   (comma-separate several)
 //   --headed           watch the browser
 //   --no-open          don't open the report afterwards
+//   --no-save          don't save passed cases as tests (see src/cli/auto-save.ts)
 // Test account (the password is filled in by code and never shown to the AI):
 //   --site-user NAME --site-pass SECRET [--login-path /login]
 //   or in .env: SITE_URL, SITE_USERNAME, SITE_PASSWORD, SITE_LOGIN_PATH (used only on SITE_URL's site;
@@ -48,6 +50,7 @@ const planOnly = flag('plan-only');
 const allowSubmit = flag('allow-submit');
 const e2e = flag('e2e');
 const autoOpen = !npmOff('open', args);
+const save = autoSaveOn(args);
 // Journeys are longer, so e2e mode plans fewer of them and gives each more turns.
 let maxCases = Number(env('cases') || (e2e ? process.env.SITE_E2E_MAX_CASES || 4 : process.env.SITE_MAX_CASES || 6));
 const e2eSteps = Number(process.env.SITE_E2E_MAX_STEPS || 80);
@@ -61,7 +64,8 @@ const files: string[] = [];
 const words: string[] = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
-  if (['--headed', '--plan-only', '--allow-submit', '--no-open', '--no-login', '--e2e'].includes(a)) continue;
+  if (['--headed', '--plan-only', '--allow-submit', '--no-open', '--no-save', '--no-login', '--e2e'].includes(a))
+    continue;
   if (a === '--roles' || a === '--role') {
     roleSpec = args[++i];
     continue;
@@ -302,6 +306,7 @@ for (const r of suite.results as CaseResult[]) {
       cost: run.cost,
       requests: ratingCounts(run.requestIssues ?? [])
     });
+    if (save) await autoSave(run, tc.title);
   } catch (e) {
     r.status = 'error';
     r.summary = (e as Error).message.split('\n')[0];

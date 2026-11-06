@@ -125,6 +125,8 @@ export type PromptRunResult = {
   jira?: { key: string; url: string; action: 'created' | 'commented'; at: string };
   /** Failed requests grouped and explained (src/prompt/requests.ts). Reported next to the verdict, never part of it. */
   requestIssues?: RequestIssue[];
+  /** Page snapshots the model asked for: how many, how many were unchanged (not re-sent), characters sent. */
+  snapshots?: { taken: number; unchanged: number; chars: number };
 };
 
 const systemPrompt = (
@@ -474,6 +476,9 @@ export class BrowserSession {
   screenshots: string[] = [];
   /** Checks measured by the verify tool, by check name; verifying a name again replaces it. */
   verified = new Map<string, Check>();
+  /** The last snapshot sent to the model, so an identical one isn't sent (and paid for) again. */
+  lastSnapshot?: { text: string; step: number };
+  snapshotStats = { taken: 0, unchanged: 0, chars: 0 };
 
   constructor(
     private baseURL: string,
@@ -679,7 +684,17 @@ export async function runTool(
         : input.scope !== 'full'
           ? 'Whole page (this page has no main region).'
           : 'Whole page.';
-      return `URL: ${stripQuery(page.url())}\nTitle: ${await page.title()}\n${note}\n\n${tree}`;
+      const text = `URL: ${stripQuery(page.url())}\nTitle: ${await page.title()}\n${note}\n\n${tree}`;
+      // Every snapshot stays in the conversation and is re-sent each turn, so an identical one
+      // only adds cost: point back to the earlier one instead.
+      s.snapshotStats.taken++;
+      if (s.lastSnapshot?.text === text) {
+        s.snapshotStats.unchanged++;
+        return `Page unchanged since your snapshot at step ${s.lastSnapshot.step} (same URL, scope and content); use that one.`;
+      }
+      s.lastSnapshot = { text, step: s.currentStep };
+      s.snapshotStats.chars += text.length;
+      return text;
     }
     case 'click': {
       if (!allowMutations && MUTATING.test(input.name)) {
@@ -1138,6 +1153,7 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
     result.consoleErrors = session.consoleErrors;
     result.failedRequests = session.failedRequests;
     result.screenshots = session.screenshots;
+    result.snapshots = session.snapshotStats;
     result.cost = costOf(model, result.usage);
     // Explain the failed requests (re-checking with this run's login) before the browser closes.
     if (session.requestFailures.length) {

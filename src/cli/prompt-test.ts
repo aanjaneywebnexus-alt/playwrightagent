@@ -10,6 +10,7 @@ import { resolveDevices } from '../devices.js';
 import { roles, type Role } from '../roles.js';
 import { looksLike, npmOff, recoverFlag } from './npm-flags.js';
 import { formatCost } from '../prompt/models.js';
+import { autoSave, autoSaveOn } from './auto-save.js';
 
 // Usage:
 //   npm run prompt -- "Open the login page and check the form has email, password and Log In"
@@ -22,18 +23,20 @@ import { formatCost } from '../prompt/models.js';
 //   npm run prompt:all-devices prompts/x.txt (same prompt on phone, tablet, laptop and desktop)
 //   --model claude-haiku-5-5                 (model for this run instead of CLAUDE_MODEL; Haiku is far cheaper for simple checks)
 //   --role candidate                         (start already logged in as this role)
+//   --no-save                                (don't save a passed run as a test; see src/cli/auto-save.ts)
 
 const args = process.argv.slice(2);
 // npm in PowerShell turns --headed / --no-open / --device / --model / --role into npm_config_* variables instead of passing them.
 const headed = args.includes('--headed') || process.env.npm_config_headed === 'true';
 const autoOpen = !npmOff('open', args);
+const save = autoSaveOn(args);
 let deviceSpec = process.env.npm_config_device;
 let model = process.env.npm_config_model;
 let role = process.env.npm_config_role;
 const files: string[] = [];
 const rest: string[] = [];
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--headed' || args[i] === '--no-open') continue;
+  if (args[i] === '--headed' || args[i] === '--no-open' || args[i] === '--no-save') continue;
   if (args[i] === '--file') {
     files.push(args[++i]);
     continue;
@@ -77,7 +80,7 @@ async function finishRun(r: PromptRunResult) {
   if (r.checks.length) console.log('  (✅ measured by code · 👁 AI judged a screenshot · 💬 AI judged the page)');
   console.log(`Report: ${path.resolve(r.outputDir, 'report.html')}`);
   console.log(
-    `All runs: ${path.resolve('artifacts/prompt-runs/index.html')}  (tokens in/out ${r.usage.input}/${r.usage.output}, est. cost ${formatCost(r.cost)} on ${r.model})\n`
+    `All runs: ${path.resolve('artifacts/prompt-runs/index.html')}  (tokens in/out ${r.usage.input}/${r.usage.output}, est. cost ${formatCost(r.cost)} on ${r.model}${r.snapshots?.unchanged ? `; ${r.snapshots.unchanged} of ${r.snapshots.taken} snapshots unchanged, not re-sent` : ''})\n`
   );
   if (openEach) openInBrowser(path.resolve(r.outputDir, 'report.html'));
 }
@@ -116,6 +119,7 @@ async function runOnDevices(p: string) {
     console.log(`\n>>> [${d.label}] ${p}\n`);
     const r = await runPromptTest(p, { headed, device: d.id, model, role: role as Role | undefined });
     await finishRun(r);
+    if (save) await autoSave(r);
     if (r.status !== 'passed') failed++;
     table.push(
       `${r.status.toUpperCase().padEnd(10)} ${d.id.padEnd(8)} ${String(r.checks.filter(c => c.passed).length + '/' + r.checks.length + ' checks').padEnd(12)} ${p.replace(/\s+/g, ' ').slice(0, 60)}`
