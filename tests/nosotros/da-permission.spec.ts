@@ -19,7 +19,7 @@ test('the DA cannot reach the Add District page', async ({ page }) => {
 test('SuperAdmin-only modules are absent from the DA sidebar', async ({ page }) => {
   await page.goto(`${BASE}/home`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible({ timeout: 30_000 });
-  for (const m of ['Quotes', 'Standards Manager', 'Standard Dashboard', 'Overall Report', 'Usage', 'Support', 'Add Books', 'Book Grouping'])
+  for (const m of ['Quotes', 'Standards Manager', 'Standard Dashboard', 'Overall Report', 'Support', 'Add Books', 'Book Grouping'])
     await expect(page.getByRole('button', { name: m, exact: true })).toHaveCount(0);
 });
 

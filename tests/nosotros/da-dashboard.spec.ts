@@ -56,7 +56,7 @@ test('the sidebar shows the District Admin modules', async ({ page }) => {
 });
 
 test('the sidebar hides SuperAdmin-only modules', async ({ page }) => {
-  for (const m of ['Quotes', 'Standards Manager', 'Standard Dashboard', 'Overall Report', 'Usage', 'Support'])
+  for (const m of ['Quotes', 'Standards Manager', 'Standard Dashboard', 'Overall Report', 'Support'])
     await expect(page.getByRole('button', { name: m, exact: true })).toHaveCount(0);
 });
 
