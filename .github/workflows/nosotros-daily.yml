@@ -1,0 +1,115 @@
+name: Nosotros daily tests
+
+# Runs the Nosotros Playwright suite once a day against dev.nosotrosonline.com.
+# - functional: health/regression checks — GREEN when the site works, a real failure if it breaks.
+# - security:   the fail-on-vuln API checks — these stay RED while the known findings are unfixed
+#               (continue-on-error, so they report evidence without masking a functional regression).
+# The HTML report + the zipped report are uploaded as artifacts on every run.
+
+on:
+  schedule:
+    # 02:00 UTC daily = 07:30 IST. Change this cron to pick another time (cron is always UTC).
+    - cron: '0 2 * * *'
+  workflow_dispatch: {} # lets you run it on demand from the Actions tab
+
+# Don't let a manual run and the scheduled run (or two scheduled runs) overlap and fight over
+# the same test accounts.
+concurrency:
+  group: nosotros-daily
+  cancel-in-progress: false
+
+jobs:
+  nosotros:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      max-parallel: 1 # run the suites one after another (shared test accounts, login rate limits)
+      fail-fast: false
+      matrix:
+        include:
+          - suite: functional
+            script: test:ci:functional:nosotros
+            soft: false
+          - suite: security
+            script: test:ci:security:nosotros
+            soft: true # known vulns keep this red; don't fail the whole workflow on it
+
+    name: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright (Chromium)
+        run: npx playwright install --with-deps chromium
+
+      - name: Create .env from secrets
+        env:
+          SITE_USERNAME: ${{ secrets.SITE_USERNAME }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          SITE_USERNAME_SUPERADMIN: ${{ secrets.SITE_USERNAME_SUPERADMIN }}
+          SITE_PASSWORD_SUPERADMIN: ${{ secrets.SITE_PASSWORD_SUPERADMIN }}
+          SITE_USERNAME_STUDENT: ${{ secrets.SITE_USERNAME_STUDENT }}
+          SITE_PASSWORD_STUDENT: ${{ secrets.SITE_PASSWORD_STUDENT }}
+          SITE_USERNAME_TEACHER2: ${{ secrets.SITE_USERNAME_TEACHER2 }}
+          SITE_PASSWORD_TEACHER2: ${{ secrets.SITE_PASSWORD_TEACHER2 }}
+          SITE_USERNAME_DISTRICTADMIN: ${{ secrets.SITE_USERNAME_DISTRICTADMIN }}
+          SITE_PASSWORD_DISTRICTADMIN: ${{ secrets.SITE_PASSWORD_DISTRICTADMIN }}
+          SITE_USERNAME_DISTRICTADMINALL: ${{ secrets.SITE_USERNAME_DISTRICTADMINALL }}
+          SITE_PASSWORD_DISTRICTADMINALL: ${{ secrets.SITE_PASSWORD_DISTRICTADMINALL }}
+          SITE_USERNAME_PLACEMENTADMIN: ${{ secrets.SITE_USERNAME_PLACEMENTADMIN }}
+          SITE_PASSWORD_PLACEMENTADMIN: ${{ secrets.SITE_PASSWORD_PLACEMENTADMIN }}
+          SITE_USERNAME_PARENT: ${{ secrets.SITE_USERNAME_PARENT }}
+          SITE_PASSWORD_PARENT: ${{ secrets.SITE_PASSWORD_PARENT }}
+        run: |
+          if [ -z "$SITE_PASSWORD" ] || [ -z "$SITE_PASSWORD_SUPERADMIN" ]; then
+            echo "::error::Nosotros account secrets are not configured. Add the SITE_* secrets (see .github/workflows/README-secrets.md)."
+            exit 1
+          fi
+          {
+            echo "SITE_URL=https://dev.nosotrosonline.com"
+            echo "SITE_USERNAME=$SITE_USERNAME"
+            echo "SITE_PASSWORD=$SITE_PASSWORD"
+            echo "SITE_USERNAME_SUPERADMIN=$SITE_USERNAME_SUPERADMIN"
+            echo "SITE_PASSWORD_SUPERADMIN=$SITE_PASSWORD_SUPERADMIN"
+            echo "SITE_USERNAME_STUDENT=$SITE_USERNAME_STUDENT"
+            echo "SITE_PASSWORD_STUDENT=$SITE_PASSWORD_STUDENT"
+            echo "SITE_USERNAME_TEACHER2=$SITE_USERNAME_TEACHER2"
+            echo "SITE_PASSWORD_TEACHER2=$SITE_PASSWORD_TEACHER2"
+            echo "SITE_USERNAME_DISTRICTADMIN=$SITE_USERNAME_DISTRICTADMIN"
+            echo "SITE_PASSWORD_DISTRICTADMIN=$SITE_PASSWORD_DISTRICTADMIN"
+            echo "SITE_USERNAME_DISTRICTADMINALL=$SITE_USERNAME_DISTRICTADMINALL"
+            echo "SITE_PASSWORD_DISTRICTADMINALL=$SITE_PASSWORD_DISTRICTADMINALL"
+            echo "SITE_USERNAME_PLACEMENTADMIN=$SITE_USERNAME_PLACEMENTADMIN"
+            echo "SITE_PASSWORD_PLACEMENTADMIN=$SITE_PASSWORD_PLACEMENTADMIN"
+            echo "SITE_USERNAME_PARENT=$SITE_USERNAME_PARENT"
+            echo "SITE_PASSWORD_PARENT=$SITE_PASSWORD_PARENT"
+          } > .env
+
+      - name: Run ${{ matrix.suite }} suite
+        id: run
+        continue-on-error: ${{ matrix.soft }}
+        run: npm run ${{ matrix.script }}
+
+      - name: Upload report (${{ matrix.suite }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nosotros-${{ matrix.suite }}-report
+          path: |
+            playwright-report/
+            artifacts/reports/
+            artifacts/test-results.json
+            artifacts/nosotros/**/BUGS.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Surface security failures in the summary (non-blocking)
+        if: ${{ matrix.suite == 'security' && steps.run.outcome == 'failure' }}
+        run: echo "### ⚠️ Security suite has failing checks (known vulns) — see the nosotros-security-report artifact." >> "$GITHUB_STEP_SUMMARY"
