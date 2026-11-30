@@ -1,40 +1,81 @@
+// Runs the same two Nosotros suites as .github/workflows/nosotros-daily.yml.
+// Needs a Jenkins "Secret file" credential with ID nosotros-env containing the SITE_* logins.
 pipeline {
     agent {
         docker {
-            // The version here must match @playwright/test in your package.json
+            // Must match the Playwright version in package-lock.json
             image 'mcr.microsoft.com/playwright:v1.64.1-noble'
             args '--init --ipc=host'
         }
     }
     options {
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 80, unit: 'MINUTES')
+        // Both suites share test accounts, so never run two builds at once
         disableConcurrentBuilds()
     }
     environment {
         CI = 'true'
         HOME = '/tmp' // gives npm a writable home inside the container
-        PLAYWRIGHT_JUNIT_OUTPUT_NAME = 'results/junit.xml'
-        // If your agent calls an LLM: add a "Secret text" credential with ID llm-api-key,
-        // rename the variable to what your code reads, and uncomment.
-        // LLM_API_KEY = credentials('llm-api-key')
+        SITE_URL = 'https://dev.nosotrosonline.com'
     }
     stages {
         stage('Install') {
             steps {
+                sh 'rm -rf .env ci-reports playwright-report artifacts test-results'
                 sh 'npm ci'
             }
         }
-        stage('Run') {
+        stage('Load logins') {
             steps {
-                // For a standalone script, replace with e.g. sh 'node agent.js'
-                sh 'npx playwright test --reporter=line,html,junit'
+                withCredentials([file(credentialsId: 'nosotros-env', variable: 'ENV_FILE')]) {
+                    sh 'install -m 600 "$ENV_FILE" .env'
+                }
+            }
+        }
+        // A failure here fails the build, but the security suite still runs
+        stage('Functional') {
+            steps {
+                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                    sh 'npm run test:ci:functional:nosotros'
+                }
+            }
+            post {
+                always {
+                    // Keep these reports before the next suite overwrites them
+                    sh '''
+                        mkdir -p ci-reports/functional
+                        for p in playwright-report artifacts test-results; do
+                            if [ -e "$p" ]; then mv "$p" ci-reports/functional/; fi
+                        done
+                    '''
+                }
+            }
+        }
+        // Stays red while known findings are unfixed, so it does not fail the build
+        stage('Security') {
+            steps {
+                catchError(buildResult: 'SUCCESS', stageResult: 'UNSTABLE') {
+                    sh 'npm run test:ci:security:nosotros'
+                }
+            }
+            post {
+                always {
+                    sh '''
+                        mkdir -p ci-reports/security
+                        for p in playwright-report artifacts test-results; do
+                            if [ -e "$p" ]; then mv "$p" ci-reports/security/; fi
+                        done
+                    '''
+                }
             }
         }
     }
     post {
         always {
-            junit testResults: 'results/junit.xml', allowEmptyResults: true
-            archiveArtifacts artifacts: 'playwright-report/**, test-results/**', allowEmptyArchive: true
+            archiveArtifacts allowEmptyArchive: true, artifacts: 'ci-reports/*/playwright-report/**, ci-reports/*/artifacts/reports/**, ci-reports/*/artifacts/test-results.json, ci-reports/*/artifacts/nosotros/**/BUGS.md'
+        }
+        cleanup {
+            sh 'rm -f .env'
         }
     }
 }
