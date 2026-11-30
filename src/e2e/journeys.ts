@@ -6,6 +6,7 @@ import {
   fixture,
   chooseButton,
   chooseNamedRowAction,
+  exactRecordAction,
   exactVisibleRecord,
   unique,
   clickOne
@@ -16,6 +17,8 @@ const base = () => process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'htt
 const candidateKey = () => setting('TEST_CANDIDATE_MATCH');
 const reviewName = () => process.env.TEST_REVIEWER_BUTTON?.trim() || 'Select review mishra';
 const mediaReviewFormName = () => process.env.TEST_MEDIA_REVIEW_FORM?.trim() || 'nhdgkhgvckegvck';
+const assessmentReviewForm = () =>
+  process.env.TEST_ASSESSMENT_REVIEW_FORM?.trim() || 'Software Developer Rubric Assessment';
 const mediaScoreButton = () => process.env.TEST_MEDIA_SCORE_BUTTON?.trim() || 'New Criteria score 6';
 const tagged = (journey: Journey, kind: string) => `${kind} ${journey.runId}`;
 
@@ -308,12 +311,7 @@ export async function mediaJourney(journey: Journey): Promise<void> {
 
     const row = await findMediaRecord(page, title);
     await clickOne(row.getByLabel('Submit for review'), `media review request ${title}`);
-    const reviewerOption = page.getByRole('radio', {
-      name: reviewName(),
-      exact: true
-    });
-    await expect(reviewerOption, `Reviewer option ${reviewName()}`).toBeVisible();
-    await clickOne(reviewerOption, `reviewer option ${reviewName()}`);
+    await chooseReviewer(page);
     await chooseButton(page, 'Submit Request');
   });
 
@@ -438,9 +436,132 @@ async function chooseNamedRowOrArticle(page: Page, needle: string, buttonName: R
   throw new Error(`Unable to uniquely identify job "${needle}".`);
 }
 
+// Mapped from the AI run that passed this workflow end to end (PROMPT-20261026114202-4wuap).
+// Every action targets this run's own assessment by its unique title, never another record.
 export async function assessmentJourney(journey: Journey): Promise<void> {
-  await journey.step('candidate', 'Map candidate assessment submission', async page => {
-    await clickNamedControl(page, 'My Assessments');
-    throw new Error('MAP_REQUIRED: Candidate assessment submission ' + 'controls have not been mapped.');
+  const title = tagged(journey, 'QA-TEST-Assessment');
+  const myAssessments = () => `${base()}/candidate/my-assessments`;
+
+  await journey.step('candidate', 'Create assessment, submit it and request review', async page => {
+    await page.goto(myAssessments());
+    await chooseButton(page, 'Browse Assessment');
+    await chooseButton(page, 'Create Assessment');
+    await page.getByRole('textbox', { name: 'e.g. React component patterns' }).fill(title);
+    await page
+      .getByRole('textbox', { name: 'Write what the assessment covers' })
+      .fill(`Synthetic QA assessment for automated review workflow ${journey.runId}`);
+    await chooseButton(page, 'Publish');
+
+    await (await exactRecordAction(page, title, 'Start')).click();
+    // The attempt page loads after Start. Its whole drop zone is the clickable file picker (it
+    // covers the inner "Choose files" button), so click the zone and attach through the picker.
+    const file = fixture('TEST_ASSESSMENT_FILE');
+    const dropZone = page.locator('[data-assessment-file-picker]');
+    await expect(dropZone, 'Assessment upload area').toBeVisible({ timeout: 20000 });
+    const fileChooser = page.waitForEvent('filechooser');
+    await clickOne(dropZone, 'assessment upload area');
+    await (await fileChooser).setFiles(file);
+    await expect(page.getByText(path.basename(file)).first(), 'Uploaded assessment file').toBeVisible({
+      timeout: 20000
+    });
+    await chooseButton(page, 'Submit Assessment');
+
+    // Submitting returns to the list on its own; leaving earlier cuts the save off. Request for
+    // Review is only on the assessment's own page, opened from its row.
+    const row = page.getByRole('row').filter({ hasText: title });
+    await expect(row.getByText(/Ready for Review/i), `"Ready for Review" status for ${title}`).toBeVisible({
+      timeout: 30000
+    });
+    await clickOne(row, `assessment row ${title}`);
+    await chooseButton(page, 'Request for Review');
+    await chooseReviewer(page);
+    await chooseButton(page, 'Submit Request');
   });
+
+  await journey.step('superAdmin', 'Approve assessment review request', async page => {
+    await page.goto(`${base()}/super-admin/approval-requests/assessment`);
+    await chooseNamedRowAction(page, title, 'Approve');
+  });
+
+  await journey.step('reviewer', 'Review assigned assessment', async page => {
+    await page.goto(`${base()}/reviewer/reviews`);
+    await chooseNamedRowAction(page, title, 'Review');
+    const form = page.getByRole('radio', { name: `Select ${assessmentReviewForm()}`, exact: true });
+    await expect(form, `Reviewer form ${assessmentReviewForm()}`).toBeVisible();
+    await clickOne(form, `reviewer form ${assessmentReviewForm()}`);
+    await chooseButton(page, 'Open Form');
+    await scoreEveryCriterion(page);
+    await page.getByRole('textbox', { name: 'Overall remarks' }).fill(`Automated assessment review ${journey.runId}`);
+    await chooseButton(page, 'Submit');
+    await expect(page.getByText(/submitted/i).first(), 'Review submitted confirmation').toBeVisible();
+  });
+
+  await journey.step('superAdmin', 'Approve and publish assessment result', async page => {
+    await page.goto(`${base()}/super-admin/review-approvals`);
+    await chooseNamedRowAction(page, title, 'Review');
+    await chooseButton(page, 'Approve & publish to candidate');
+  });
+
+  await journey.step('candidate', 'Confirm graded assessment', async page => {
+    await page.goto(myAssessments());
+    const row = await exactVisibleRecord(page, title);
+    await expect(row.getByText(/Graded/), `Graded status for ${title}`).toBeVisible();
+  });
+}
+
+/**
+ * Picks the reviewer in the "Request for Review" dialog. It must be the reviewer whose account
+ * (REVIEWER_COMPANY_EMAIL) does the review later, so when the site doesn't offer it, stop and
+ * say which reviewers it does offer instead of picking another.
+ */
+async function chooseReviewer(page: Page): Promise<void> {
+  const option = page.getByRole('radio', { name: reviewName(), exact: true });
+  const shown = await option
+    .waitFor({ state: 'visible', timeout: 10000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!shown) {
+    const offered = await page
+      .getByRole('radio')
+      .evaluateAll(els =>
+        els.map(el => el.getAttribute('aria-label') || el.closest('label')?.textContent?.trim() || '')
+      );
+    throw new Error(
+      `The site doesn't offer reviewer "${reviewName()}" for this request; it offers: ${offered.filter(Boolean).join(', ') || 'none'}. ` +
+        'The reviewer chosen here must be the reviewerCompany account in .env. Make that reviewer available on the site, ' +
+        'or set TEST_REVIEWER_BUTTON and REVIEWER_COMPANY_EMAIL/PASSWORD to a reviewer it offers.'
+    );
+  }
+  await clickOne(option, `reviewer option ${reviewName()}`);
+}
+
+/**
+ * Rubric forms name each score button "<criterion> score <n>" and spread the criteria over
+ * pages joined by Next. Gives every criterion its highest score, page by page, so the
+ * test doesn't depend on which criteria a rubric has.
+ */
+async function scoreEveryCriterion(page: Page): Promise<void> {
+  const scored = new Set<string>();
+  for (let pageNo = 1; pageNo <= 10; pageNo++) {
+    await expect(page.getByRole('button', { name: / score \d+$/ }).first(), 'Rubric score buttons').toBeVisible();
+    const best = new Map<string, { name: string; score: number }>();
+    for (const name of await page
+      .getByRole('button', { name: / score \d+$/ })
+      .evaluateAll(els =>
+        els.map(el => (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim())
+      )) {
+      const m = /^(.*) score (\d+)$/.exec(name);
+      if (!m || scored.has(m[1])) continue;
+      const score = Number(m[2]);
+      if (score > (best.get(m[1])?.score ?? -1)) best.set(m[1], { name, score });
+    }
+    for (const [criterion, { name }] of best) {
+      await chooseButton(page, name);
+      scored.add(criterion);
+    }
+    const next = page.getByRole('button', { name: 'Next', exact: true });
+    if ((await next.count()) !== 1 || !(await next.isEnabled())) break;
+    await next.click();
+  }
+  if (!scored.size) throw new Error('No rubric criteria found to score.');
 }

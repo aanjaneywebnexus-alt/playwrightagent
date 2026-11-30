@@ -7,9 +7,13 @@ import type { Locator, Page } from '@playwright/test';
 //
 // Credentials come from the CLI (--site-user / --site-pass / --login-path), or from .env:
 //   SITE_URL, SITE_USERNAME, SITE_PASSWORD, SITE_LOGIN_PATH (optional)
+// More accounts for the same site (e.g. an admin next to a normal user), picked with --account NAME:
+//   SITE_USERNAME_NAME, SITE_PASSWORD_NAME, and optionally SITE_LOGIN_PATH_NAME and SITE_URL_NAME
+//   (the default SITE_LOGIN_PATH / SITE_URL are used when those are left out).
 // .env credentials are only used on the host in SITE_URL, so they never reach another site.
 
-export type SiteCredentials = { username: string; password: string; loginPath?: string };
+/** `account` is the .env account name (--account NAME); unset for the default account or CLI credentials. */
+export type SiteCredentials = { username: string; password: string; loginPath?: string; account?: string };
 
 const host = (url: string) => {
   try {
@@ -19,25 +23,77 @@ const host = (url: string) => {
   }
 };
 
+/** The .env suffix for an account name: "superadmin" -> "SUPERADMIN", "school-admin" -> "SCHOOL_ADMIN". */
+export const accountKey = (name: string) =>
+  name
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+
+/** Whether .env has a username and password for this named account. */
+export const hasAccount = (name: string) =>
+  !!accountKey(name) &&
+  !!process.env[`SITE_USERNAME_${accountKey(name)}`]?.trim() &&
+  !!process.env[`SITE_PASSWORD_${accountKey(name)}`];
+
 export function resolveCredentials(
   siteUrl: string,
-  cli: { user?: string; pass?: string; loginPath?: string }
+  cli: { user?: string; pass?: string; loginPath?: string; account?: string }
 ): SiteCredentials | undefined {
   if (cli.user || cli.pass) {
     if (!cli.user || !cli.pass)
       throw new Error('Give both --site-user and --site-pass (or put SITE_USERNAME / SITE_PASSWORD in .env).');
     return { username: cli.user, password: cli.pass, loginPath: cli.loginPath || undefined };
   }
-  const envUrl = process.env.SITE_URL?.trim(),
-    username = process.env.SITE_USERNAME?.trim(),
-    password = process.env.SITE_PASSWORD;
+  const key = cli.account ? accountKey(cli.account) : '';
+  if (cli.account && !key) return undefined;
+  const suffix = key ? `_${key}` : '';
+  const envUrl = (key && process.env[`SITE_URL${suffix}`]?.trim()) || process.env.SITE_URL?.trim(),
+    username = process.env[`SITE_USERNAME${suffix}`]?.trim(),
+    password = process.env[`SITE_PASSWORD${suffix}`];
   if (!envUrl || !username || !password || host(envUrl) !== host(siteUrl)) return undefined;
-  return { username, password, loginPath: cli.loginPath || process.env.SITE_LOGIN_PATH?.trim() || undefined };
+  return {
+    username,
+    password,
+    loginPath:
+      cli.loginPath ||
+      (key && process.env[`SITE_LOGIN_PATH${suffix}`]?.trim()) ||
+      process.env.SITE_LOGIN_PATH?.trim() ||
+      undefined,
+    ...(key ? { account: cli.account!.trim().toLowerCase() } : {})
+  };
 }
 
-/** Replace the password wherever it appears. */
+/**
+ * Every password configured in .env (site accounts, SkillPassport roles...). A page can show
+ * another account's password (an admin looking at a user's details), so all of them are hidden.
+ * Short values are left alone, so a value like "1234" doesn't blank out ordinary page text.
+ */
+function configuredPasswords(): string[] {
+  const out = new Set<string>();
+  for (const [k, v] of Object.entries(process.env))
+    if (v && v.length >= 6 && /(^|_)PASSWORD($|_)/.test(k) && !k.startsWith('npm_')) out.add(v);
+  return [...out];
+}
+
+/** Replace the account's password, and every password configured in .env, wherever they appear. */
 export function redact(text: string, creds?: SiteCredentials): string {
-  return creds?.password ? text.split(creds.password).join('********') : text;
+  if (typeof text !== 'string' || !text) return text;
+  // Longest first, so a password that contains another is hidden whole.
+  const secrets = [...new Set([...(creds?.password ? [creds.password] : []), ...configuredPasswords()])].sort(
+    (a, b) => b.length - a.length
+  );
+  return secrets.reduce((t, s) => t.split(s).join('********'), text);
+}
+
+/** A copy of a value with every string in it passed through redact (for run results and reports). */
+export function redactDeep<T>(value: T, creds?: SiteCredentials): T {
+  if (typeof value === 'string') return redact(value, creds) as T;
+  if (Array.isArray(value)) return value.map(v => redactDeep(v, creds)) as T;
+  if (value && typeof value === 'object' && !Buffer.isBuffer(value))
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, redactDeep(v, creds)])) as T;
+  return value;
 }
 
 const USER_FIELD = [
@@ -149,7 +205,16 @@ export async function siteLogin(
   await page.waitForURL(u => u.href !== before, { timeout: 15_000 }).catch(() => {});
   await settle(page);
 
-  const stillThere = await firstVisible(page.locator('input[type=password]'), 0);
+  // Some sites change the URL first and swap the login form out a moment later, so give the
+  // form time to go before calling the login failed.
+  const stillThere = await page
+    .locator('input[type=password]')
+    .first()
+    .waitFor({ state: 'hidden', timeout: 10_000 })
+    .then(
+      () => false,
+      () => true
+    );
   if (stillThere) {
     const errors = await page
       .locator('[role=alert], [aria-live], .error, .alert, [class*=error i], [aria-invalid=true]')

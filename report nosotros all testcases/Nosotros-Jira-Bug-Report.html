@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nosotros — Jira-style bug report (existing evidence)</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #172b4d;
+        --muted: #5e6c84;
+        --line: #dfe1e6;
+        --bg: #f4f5f7;
+        --blue: #0747a6;
+        --red: #de350b;
+        --orange: #ff991f;
+        --yellow: #ffab00;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Arial,
+          sans-serif;
+      }
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 28px 20px 60px;
+      }
+      h1 {
+        margin: 0 0 5px;
+        font-size: 28px;
+      }
+      h2 {
+        margin: 32px 0 12px;
+        font-size: 20px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 18px;
+      }
+      a {
+        color: var(--blue);
+      }
+      .subtitle,
+      .muted {
+        color: var(--muted);
+      }
+      .notice {
+        border-left: 4px solid var(--yellow);
+        background: #fff7d6;
+        padding: 12px 16px;
+        margin: 18px 0;
+      }
+      .summary {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 12px;
+        margin: 18px 0;
+      }
+      .tile,
+      .ticket {
+        background: white;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+      }
+      .tile {
+        padding: 14px;
+      }
+      .tile strong {
+        display: block;
+        font-size: 22px;
+      }
+      .ticket {
+        margin: 14px 0;
+        overflow: hidden;
+      }
+      .ticket-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 9px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .key {
+        color: var(--blue);
+        font-weight: 700;
+      }
+      .badge {
+        border-radius: 3px;
+        padding: 2px 8px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #ebecf0;
+        white-space: nowrap;
+      }
+      .critical {
+        background: #ffebe6;
+        color: #bf2600;
+      }
+      .high {
+        background: #ffebe6;
+        color: #bf2600;
+      }
+      .medium {
+        background: #fffae6;
+        color: #974f0c;
+      }
+      .triage {
+        background: #deebff;
+        color: #0747a6;
+      }
+      .ticket-body {
+        padding: 14px 16px 18px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        gap: 7px 12px;
+        margin: 12px 0;
+      }
+      dt {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      dd {
+        margin: 0;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: #f4f5f7;
+        border: 1px solid var(--line);
+        border-radius: 3px;
+        padding: 10px;
+      }
+      figure {
+        margin: 14px 0 0;
+      }
+      figure img {
+        display: block;
+        max-width: 100%;
+        max-height: 620px;
+        object-fit: contain;
+        border: 1px solid var(--line);
+      }
+      figcaption {
+        margin-top: 5px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .missing {
+        border: 1px dashed #97a0af;
+        color: var(--muted);
+        padding: 12px;
+        margin-top: 12px;
+      }
+      @media (max-width: 640px) {
+        main {
+          padding: 18px 12px 40px;
+        }
+        dl {
+          grid-template-columns: 1fr;
+          gap: 2px;
+        }
+        dd {
+          margin-bottom: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Nosotros — Jira-style Bug Report</h1>
+      <p class="subtitle">
+        Environment: dev.nosotrosonline.com · Evidence assembled 2026-11-24 · Draft tickets; not submitted to Jira
+      </p>
+
+      <div class="notice">
+        <strong>Evidence limitation:</strong> This report uses existing saved test artifacts only. Playwright currently
+        discovers 453 cases, but no single saved run covers all 453. The November 23 run covers 312 tests (310 passed, 2
+        failed); additional District Admin and API artifacts exist from November 24. Findings below are deduplicated
+        observations, not proof that every current case was executed. Re-run each issue before filing or closing a
+        production ticket. Several API-only issues have no browser screenshot; no screenshot has been fabricated.
+      </div>
+
+      <div class="summary">
+        <div class="tile"><strong>453</strong><span>currently discovered tests</span></div>
+        <div class="tile"><strong>312</strong><span>tests in saved Nov 23 run</span></div>
+        <div class="tile"><strong>310 / 2</strong><span>passed / failed in that run</span></div>
+        <div class="tile"><strong>12</strong><span>draft ticket entries (9 underlying issue patterns)</span></div>
+      </div>
+
+      <h2>Security and API findings</h2>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-SEC-01</span>
+          <h3>User-list API exposes plaintext passwords</h3>
+          <span class="badge critical">CRITICAL</span><span class="badge">Security</span>
+          <span class="badge triage">Observed repeatedly</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>User-list responses include a plaintext <code>password</code> property.</dd>
+            <dt>Observed</dt>
+            <dd>
+              The earlier API log reported exposure in a teacher list to SuperAdmin. The terminal evidence from
+              2026-11-24 11:23 UTC additionally shows three role-specific District Admin findings, recorded below as
+              separate tickets.
+            </dd>
+            <dt>Expected</dt>
+            <dd>
+              Passwords should never be returned by list/read APIs; use a secure reset flow instead of disclosing
+              credentials.
+            </dd>
+            <dt>Impact</dt>
+            <dd>Any account with access to these responses may obtain users’ reusable credentials.</dd>
+            <dt>Evidence</dt>
+            <dd><a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>; API-only check.</dd>
+          </dl>
+          <div class="missing">
+            API-only finding; no browser screenshot was available for the SuperAdmin observation.
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-SEC-10</span>
+          <h3>District Admin teacher-list API exposes plaintext passwords</h3>
+          <span class="badge critical">CRITICAL</span><span class="badge">Security / credential exposure</span>
+          <span class="badge triage">Terminal evidence · 2026-11-24 11:23 UTC</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              A District Admin request for the teacher list returned records containing a plaintext
+              <code>password</code> field.
+            </dd>
+            <dt>Expected</dt>
+            <dd>List responses must not return passwords or other reusable credentials to any role.</dd>
+            <dt>Impact</dt>
+            <dd>A District Admin with list access may retrieve teacher credentials from the API response.</dd>
+            <dt>Evidence</dt>
+            <dd>
+              Terminal output logged “list ABC teachers returns plaintext passwords to a District Admin”; see the
+              screenshot below and <a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>.
+            </dd>
+          </dl>
+          <figure>
+            <a href="Nosotros-API-Terminal-Evidence.png">
+              <img
+                src="Nosotros-API-Terminal-Evidence.png"
+                alt="Terminal output recording plaintext password exposure for teacher, student, and parent API lists"
+              />
+            </a>
+            <figcaption>
+              Supplied terminal evidence. The organization identifier in the source screenshot is not reproduced in
+              ticket text.
+            </figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-SEC-11</span>
+          <h3>District Admin student-list API exposes plaintext passwords</h3>
+          <span class="badge critical">CRITICAL</span><span class="badge">Security / credential exposure</span>
+          <span class="badge triage">Terminal evidence · 2026-11-24 11:23 UTC</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              A District Admin request for the student list returned records containing a plaintext
+              <code>password</code> field.
+            </dd>
+            <dt>Expected</dt>
+            <dd>List responses must not return passwords or other reusable credentials to any role.</dd>
+            <dt>Impact</dt>
+            <dd>A District Admin with list access may retrieve student credentials from the API response.</dd>
+            <dt>Evidence</dt>
+            <dd>
+              Terminal output logged “list ABC students returns plaintext passwords to a District Admin”; see
+              <a href="Nosotros-API-Terminal-Evidence.png">supplied terminal screenshot</a> and
+              <a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>.
+            </dd>
+          </dl>
+          <div class="missing">
+            API-only finding; the terminal screenshot is the available evidence. No browser screenshot exists.
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-SEC-12</span>
+          <h3>District Admin parent-list API exposes plaintext passwords</h3>
+          <span class="badge critical">CRITICAL</span><span class="badge">Security / credential exposure</span>
+          <span class="badge triage">Terminal evidence · 2026-11-24 11:23 UTC</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              A District Admin request for the parent list returned records containing a plaintext
+              <code>password</code> field.
+            </dd>
+            <dt>Expected</dt>
+            <dd>List responses must not return passwords or other reusable credentials to any role.</dd>
+            <dt>Impact</dt>
+            <dd>A District Admin with list access may retrieve parent credentials from the API response.</dd>
+            <dt>Evidence</dt>
+            <dd>
+              Terminal output logged “list ABC parents returns plaintext passwords to a District Admin”; see
+              <a href="Nosotros-API-Terminal-Evidence.png">supplied terminal screenshot</a> and
+              <a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>.
+            </dd>
+          </dl>
+          <div class="missing">
+            API-only finding; the terminal screenshot is the available evidence. No browser screenshot exists.
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-SEC-02</span>
+          <h3>Student can read other users’ profiles by ID</h3>
+          <span class="badge critical">CRITICAL</span><span class="badge">Authorization / BOLA</span>
+          <span class="badge triage">Observed by API tests</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              A student-authenticated request to <code>GET /api/users/{id}</code> for other users returned a successful
+              response.
+            </dd>
+            <dt>Observed</dt>
+            <dd>
+              Tests checked teacher and student records; the profile endpoint returned 2xx instead of denying access.
+              The response did not include a password/hash, but could include personal or organization-linked fields.
+            </dd>
+            <dt>Expected</dt>
+            <dd>Allow a user to read only their own profile unless an explicitly authorized staff role requests it.</dd>
+            <dt>Impact</dt>
+            <dd>Cross-user profile disclosure (broken object-level authorization).</dd>
+            <dt>Evidence</dt>
+            <dd>
+              <a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>; API-only tests in
+              <code>api-security.spec.ts</code> and <code>api-authz-matrix.spec.ts</code>.
+            </dd>
+          </dl>
+          <div class="missing">
+            No browser screenshot: this finding was observed through direct API requests. Use the sanitized
+            request/response evidence in BUGS.md.
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-SEC-03</span>
+          <h3>District Admin can read another district’s organization record</h3>
+          <span class="badge high">HIGH</span><span class="badge">Tenant isolation</span>
+          <span class="badge triage">Observed repeatedly</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              A District Admin scoped to ABC received 2xx from a request for another district’s organization record.
+            </dd>
+            <dt>Expected</dt>
+            <dd>Requests outside the DA’s assigned district should be denied or concealed consistently.</dd>
+            <dt>Impact</dt>
+            <dd>Cross-district organization data may be exposed.</dd>
+            <dt>Evidence</dt>
+            <dd><a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>; API-only authorization tests.</dd>
+          </dl>
+          <div class="missing">No browser screenshot: API-only finding.</div>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-API-04</span>
+          <h3>District Admin account-expiry endpoint returns HTTP 500</h3>
+          <span class="badge medium">MEDIUM</span><span class="badge">API error handling</span>
+          <span class="badge triage">Observed repeatedly</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              <code>GET /api/admin-dashboard/account-expiry</code> returned 500 for a District Admin; SuperAdmin
+              returned 200.
+            </dd>
+            <dt>Expected</dt>
+            <dd>
+              The endpoint should either return the DA-authorized result or a deliberate 403 response, not an internal
+              server error.
+            </dd>
+            <dt>Impact</dt>
+            <dd>Unexpected server errors and a broken DA dashboard/API experience.</dd>
+            <dt>Evidence</dt>
+            <dd><a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>; repeated API-test log entries.</dd>
+          </dl>
+          <div class="missing">No browser screenshot: API-only finding.</div>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-API-05</span>
+          <h3>Student assignment request receives success status without assigning</h3>
+          <span class="badge medium">MEDIUM</span><span class="badge">Authorization / API semantics</span>
+          <span class="badge triage">Observed by API test</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              A student’s POST to the class-assignment endpoint returned 200 (“draft saved”), but the activity remained
+              a draft and was not assigned.
+            </dd>
+            <dt>Expected</dt>
+            <dd>
+              The server should reject the unauthorized operation (for example, 403) and return a response consistent
+              with the final state.
+            </dd>
+            <dt>Impact</dt>
+            <dd>
+              Misleading success response; the test did not observe a privilege escalation or successful assignment.
+            </dd>
+            <dt>Evidence</dt>
+            <dd><a href="../artifacts/nosotros/2026-11-24/BUGS.md">BUGS.md</a>; API-only test.</dd>
+          </dl>
+          <div class="missing">
+            No browser screenshot: API-only finding. The test verified that no class assignment was persisted.
+          </div>
+        </div>
+      </article>
+
+      <h2>UI and workflow findings</h2>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-UI-06</span>
+          <h3>Match Making audio disappears after uploading the next image</h3>
+          <span class="badge high">HIGH</span><span class="badge">Book assignment builder</span>
+          <span class="badge triage">Failed in saved 312-test run</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              After uploading audio for pair 1, uploading an image for pair 2 about one second later left pair 1’s audio
+              box empty.
+            </dd>
+            <dt>Expected</dt>
+            <dd>Uploads for one pair should not clear or replace another pair’s media.</dd>
+            <dt>Actual</dt>
+            <dd>
+              The saved run reported pair 1’s audio disappeared; after the subsequent upload, the UI showed empty audio
+              boxes.
+            </dd>
+            <dt>Evidence</dt>
+            <dd>
+              <a href="../artifacts/nosotros/2026-11-24/assignment/BUG-match-making-audio-lost.png"
+                >Annotated bug screenshot</a
+              >;
+              <a
+                href="../artifacts/nosotros/2026-11-24/assignment/FAILED-an-audio-stays-when-the-next-file-is-uploaded-right-after-it.png"
+                >failed-test screenshot</a
+              >.
+            </dd>
+          </dl>
+          <figure>
+            <a href="../artifacts/nosotros/2026-11-24/assignment/BUG-match-making-audio-lost.png">
+              <img
+                src="../artifacts/nosotros/2026-11-24/assignment/BUG-match-making-audio-lost.png"
+                alt="Annotated screenshot showing the first Match Making audio box empty after the next upload"
+              />
+            </a>
+            <figcaption>Saved annotated screenshot from the assignment-builder test.</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-UI-07</span>
+          <h3>Home report download does not start</h3>
+          <span class="badge medium">MEDIUM</span><span class="badge">SuperAdmin Home</span>
+          <span class="badge triage">Failed in saved 312-test run</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>The Home “Download” action did not produce a file within 30 seconds.</dd>
+            <dt>Observed</dt>
+            <dd>
+              The saved report notes the page’s logo request to CloudFront was blocked by CORS and the download did not
+              start.
+            </dd>
+            <dt>Expected</dt>
+            <dd>
+              The report download should complete even when an optional logo asset cannot be fetched, or display an
+              explicit error.
+            </dd>
+            <dt>Evidence</dt>
+            <dd><a href="Nosotros-Test-Run-Report.html">Saved Nov 23 run report</a>, which records this failure.</dd>
+          </dl>
+          <div class="missing">
+            No failure screenshot was present among the saved evidence for this case. The failure is documented in the
+            test-run report.
+          </div>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-DA-08</span>
+          <h3>SuperAdmin unblock is not reflected in the District Admin view</h3>
+          <span class="badge medium">MEDIUM</span><span class="badge">Cross-role state refresh</span>
+          <span class="badge triage">Failed in saved DA run; needs recheck</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              The cross-role test expected the blocked state to disappear after SuperAdmin cleared it; the DA view
+              remained visible after the 15-second assertion timeout.
+            </dd>
+            <dt>Expected</dt>
+            <dd>
+              Once the block is cleared, the DA view should reflect the current state after refresh or a documented sync
+              interval.
+            </dd>
+            <dt>Actual</dt>
+            <dd>
+              The saved failure screenshot shows the DA Data Browser with a test-failure banner stating the target was
+              expected hidden but remained visible.
+            </dd>
+            <dt>Evidence</dt>
+            <dd>
+              <a
+                href="../artifacts/nosotros/2026-11-24/da-cross-role/FAILED-A-SuperAdmin-block-is-seen-by-the-DA-same-ticks-then-cleared.png"
+                >Failure screenshot</a
+              >; <a href="../artifacts/test-summary.json">saved failure summary</a>.
+            </dd>
+          </dl>
+          <figure>
+            <a
+              href="../artifacts/nosotros/2026-11-24/da-cross-role/FAILED-A-SuperAdmin-block-is-seen-by-the-DA-same-ticks-then-cleared.png"
+            >
+              <img
+                src="../artifacts/nosotros/2026-11-24/da-cross-role/FAILED-A-SuperAdmin-block-is-seen-by-the-DA-same-ticks-then-cleared.png"
+                alt="DA Data Browser screenshot showing block-clear assertion failure"
+              />
+            </a>
+            <figcaption>
+              Failure-state screenshot; verify whether this is stale UI state or a test synchronization issue.
+            </figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="ticket">
+        <header class="ticket-head">
+          <span class="key">NOS-DA-09</span>
+          <h3>District Admin dashboard Academic Year control has an empty value</h3>
+          <span class="badge medium">MEDIUM</span><span class="badge">Dashboard</span>
+          <span class="badge triage">Observed in a failed test screenshot; needs recheck</span>
+        </header>
+        <div class="ticket-body">
+          <dl>
+            <dt>Summary</dt>
+            <dd>
+              The Academic Year control was present but its selected value was empty; the test expected a year-like
+              value.
+            </dd>
+            <dt>Expected</dt>
+            <dd>
+              The selector should show a valid current academic year or a clear placeholder state that can be selected.
+            </dd>
+            <dt>Actual</dt>
+            <dd>The saved screenshot shows a blank selector while dashboard content is still loading.</dd>
+            <dt>Evidence</dt>
+            <dd>
+              <a
+                href="../artifacts/nosotros/2026-11-24/da-dashboard/FAILED-the-Academic-Year-selector-is-present-and-selectable.png"
+                >Failure screenshot</a
+              >.
+            </dd>
+          </dl>
+          <figure>
+            <a
+              href="../artifacts/nosotros/2026-11-24/da-dashboard/FAILED-the-Academic-Year-selector-is-present-and-selectable.png"
+            >
+              <img
+                src="../artifacts/nosotros/2026-11-24/da-dashboard/FAILED-the-Academic-Year-selector-is-present-and-selectable.png"
+                alt="District Admin dashboard screenshot showing blank Academic Year selector"
+              />
+            </a>
+            <figcaption>
+              Failure-state screenshot; the dashboard was still showing loading indicators, so rerun before filing as a
+              confirmed defect.
+            </figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <h2>Not filed as product bugs</h2>
+      <div class="ticket">
+        <div class="ticket-body">
+          <p>
+            <strong>SuperAdmin → DA disable flow timeout:</strong> a saved screenshot records a 30-second navigation
+            timeout while the teacher was shown as disabled. This may be test/network instability rather than an
+            application defect; it is not counted among the nine tickets.
+          </p>
+          <p>
+            <strong>Other old FAILED screenshots:</strong> artifacts also contain earlier failures for DA route
+            navigation, class listing, and password-form validation. Since screenshots alone do not establish current
+            behavior and some may have passed on later reruns, they are not filed as confirmed defects here.
+          </p>
+          <p>
+            <strong>Full-suite limitation:</strong> this report cannot claim to include every bug in all 453 discovered
+            tests. A complete assessment requires a full, current run and review of its results/screenshots.
+          </p>
+        </div>
+      </div>
+
+      <p class="muted">
+        Source evidence: <a href="../artifacts/nosotros/2026-11-24/BUGS.md">API bug log</a>,
+        <a href="Nosotros-Test-Run-Report.html">saved test-run report</a>, and the linked screenshots. No credentials,
+        auth tokens, or raw user identifiers are included.
+      </p>
+    </main>
+  </body>
+</html>

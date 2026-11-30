@@ -1,4 +1,5 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
+import { highlightShot, type Highlight, type Mark } from '../highlight.js';
 
 // ======================================================
 // CODE-VERIFIED CHECKS (the agent's verify tool)
@@ -176,4 +177,56 @@ async function measure(page: Page, v: VerifyInput): Promise<VerifyResult> {
       };
     }
   }
+}
+
+/**
+ * What to draw on the screenshot of a failed check: a banner saying what failed, and boxes around
+ * what the check looked at (where it searched, the text that shouldn't be there, the items it
+ * counted, the items missing a value). `extra` adds banner lines, e.g. recent console errors.
+ */
+export function failureHighlight(page: Page, v: VerifyInput, r: VerifyResult, extra: string[] = []): Highlight {
+  const searched: Mark[] = v.within
+    ? [{ locator: scope(page, v.within) as Locator, label: 'searched here', color: 'orange' }]
+    : [];
+  const banner = [`✖ FAILED: ${v.check}`, r.measured, ...extra];
+  switch (v.kind) {
+    case 'text_visible':
+      return {
+        banner: [...banner.slice(0, 1), `Expected to see "${v.text}"; ${r.measured}`, ...extra],
+        marks: searched
+      };
+    case 'text_absent':
+      return {
+        banner,
+        marks: [
+          ...searched,
+          { locator: scope(page, v.within).getByText(v.text!).filter({ visible: true }), label: 'should not be here' }
+        ]
+      };
+    case 'url_contains':
+      return {
+        banner: [...banner.slice(0, 1), `Expected the URL to contain "${v.text}"; ${r.measured}`, ...extra],
+        marks: []
+      };
+    case 'count':
+      return { banner, marks: [...searched, { locator: items(page, v), label: `${v.role}`, max: 30 }] };
+    case 'all_contain':
+      return {
+        banner,
+        marks: [
+          ...searched,
+          { locator: items(page, v).filter({ hasNotText: v.text! }), label: `no "${v.text}"`, max: 30 }
+        ]
+      };
+  }
+}
+
+/**
+ * In a saved test: when a check failed, attach a highlighted screenshot to the Playwright report
+ * (npx playwright show-report) so the failure can be seen, not just read.
+ */
+export async function attachFailure(page: Page, testInfo: TestInfo, v: VerifyInput, r: VerifyResult): Promise<void> {
+  if (r.passed) return;
+  const body = await highlightShot(page, failureHighlight(page, v, r), { type: 'png' });
+  if (body) await testInfo.attach(`FAILED ${v.check}`.slice(0, 100), { body, contentType: 'image/png' });
 }

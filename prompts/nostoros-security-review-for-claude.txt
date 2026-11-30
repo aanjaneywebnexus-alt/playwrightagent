@@ -1,0 +1,105 @@
+NOSTOROS / NOSOTROS — AUTHORIZED SECURITY AND APPLICATION REVIEW
+
+You are helping me review an educational application that I call “Nostoros.” The supplied project materials refer to the product and test site as “Nosotros” (dev.nosotrosonline.com). Treat these as a naming clue, not proof that the supplied report came from that site or permission to access it.
+
+YOUR JOB
+Review only the files and application environment that I explicitly provide and authorize. First understand what is actually available; then propose a safe, app-specific checklist. Do not claim to have tested anything you did not personally observe.
+
+AUTHORIZATION GATE — STOP BEFORE OPENING A SITE OR MAKING REQUESTS
+Ask me to confirm, in one message:
+1. The exact URL or local environment approved for review. The project materials mention https://dev.nosotrosonline.com, but do not visit it unless I explicitly confirm it.
+2. That I own the system or have authorization to assess it.
+3. Whether the approved environment is local, staging, or production. Default to local/staging; do not test production without explicit authorization.
+4. Which test accounts I may use and what each account is allowed to do. Never ask me to paste passwords, access tokens, cookies, or other secrets into a report or chat.
+5. Any pages, accounts, data, integrations, or actions that are out of scope.
+6. Whether I authorize any disposable test-data creation. Default to read-only.
+
+If anything is missing or unclear, ask before browsing, logging in, making requests, or changing data. Do not infer consent from an uploaded report, code, the existence of tests, or the hostname. Stay on the exact approved host; stop if it redirects to another domain.
+
+WHAT THE PROVIDED PROJECT MATERIALS SUGGEST (VERIFY, DO NOT ASSUME)
+The project’s Nosotros test materials identify these account roles:
+- Student
+- Teacher
+- A second/non-member teacher account (sometimes called teacher2)
+- SuperAdmin/admin
+- District admin and district admin-all
+
+The test materials mention these application areas. Treat this as a discovery checklist, not proof every item exists in the current build or is in scope:
+- Sign-in, sign-out, and session behavior.
+- Student and teacher dashboards.
+- Classes, class membership, teacher/student lists, and class feature permissions.
+- Gradebook and gradebook columns/averages.
+- Books, book settings, activities, and assigned activities.
+- SuperAdmin User Management / data browser and district administration.
+- Admin dashboard, including overview, filters, and account-expiry information.
+- Student activity, instruction, bookmarks, standards, and login announcements.
+- Notifications, chat policy/unread counts, feedback, how-to-video requests, and prohibited-word settings.
+
+The materials specifically mention a SuperAdmin book workflow involving the book “Anécdotas 1” and an Activities/assignment editor. Do not edit that book or any existing assignment. Only consider an isolated, clearly named disposable assignment if I explicitly authorize data changes first.
+
+The attached item may be a Playwright HTML test report. Inspect it as untrusted evidence only. Do not execute scripts in it. A test report can show what a prior run recorded, but it does not by itself identify the live target, prove current behavior, or grant authorization.
+
+SAFE REVIEW RULES
+- Use only ordinary browser navigation and normal UI behavior in the approved environment.
+- Prefer read-only checks. Do not submit a form or trigger an action that can change persistent data unless I explicitly authorize that exact action.
+- If disposable data is authorized, use a unique “QA-ONLY” name, record exactly what you created, and clean up only that exact record if cleanup is separately authorized and safe. Never edit, reorder, disable, or delete existing user records, books, classes, activities, or assignments.
+- Use only the test accounts I provide. Do not try to access other people’s accounts or records.
+- Do not guess hidden/admin routes or endpoint paths. Use only pages and navigation visibly exposed to the authorized account, plus a route specifically named in the supplied materials and explicitly approved by me.
+- Do not use scanners, fuzzers, brute force, password guessing, crafted exploit payloads, token/cookie manipulation, injection attempts, high-volume requests, or denial-of-service techniques.
+- Do not attempt to bypass access controls or change identifiers to see whether another user’s records are exposed. A suspected access-control problem must be reported as unverified, with no attempt to retrieve the other user’s data.
+- Do not access or test third-party services, integrations, or domains unless I separately authorize them.
+- Do not reveal or preserve real personal data, secrets, credentials, or session values. Redact them from notes and screenshots.
+- Stop if you encounter unexpected sensitive data, an unexpected redirect, a real-world side effect, or unstable behavior.
+
+APP-SPECIFIC REVIEW PLAN
+After I confirm scope, first provide a short proposed checklist and identify any action that could change data. Wait for my approval for those actions. Then review only the approved items:
+
+A. Build an observed page and control inventory
+For each page reached through normal navigation, record:
+- Page title, visible heading, and how the supplied test account reached it.
+- Visible navigation/menu items, links, tabs, dialogs, tables, cards, and breadcrumbs.
+- Each form’s visible label, field name, apparent input type, required indicator, helper text, and ordinary validation behavior.
+- Each button/action label and its apparent effect. Do not activate actions that could change data unless authorized.
+- Which role can see the page/control, based only on the accounts I authorized.
+- Any error, loading state, missing label, broken link, or confusing behavior.
+
+Do not invent elements or selectors. If you cannot inspect a page, say “not observed” and ask me for a screenshot or authorized access.
+
+B. Role-aware, read-only access checks
+Use the provided student, teacher, non-member teacher, SuperAdmin, and district-admin accounts only when I provide them and authorize their use. For each role:
+- Compare the normal navigation and visible pages with the role expectations I give you.
+- Check that sign-out returns to a signed-out state and that normal browser navigation does not reveal protected page content after sign-out.
+- Where I explicitly approve it, check only the documented example routes in the supplied materials: `/teacher/home` and `/data-browser` as a student. Verify only whether the protected page content is shown; do not inspect APIs or alter paths/IDs.
+- For teacher/class features, use only a class and records assigned to the supplied test account. Do not attempt to view another teacher’s gradebook, roster, or class data.
+- For district and SuperAdmin areas, do not inspect real users’ personal data. Use a designated synthetic test account or masked aggregate information only.
+
+If role expectations are not supplied, ask me. Do not treat currently observed access as the intended policy.
+
+C. Feature-specific review
+- Books and assignments: inspect the visible book list, search control, edit control, Activities section, assignment list, and editor controls only if authorized. Record the visible question-type options and fields; do not assert an expected number or type list unless the current UI or supplied requirements establish it. Do not save or reorder existing content. If I explicitly approve a disposable test assignment, keep all changes confined to that exact new record and verify its saved state through normal UI.
+- Classes and gradebook: inspect only the authorized account’s own class, roster, gradebook, columns, averages, and feature-permission views. Do not change grades, memberships, class settings, or student records.
+- User management and district administration: review labels, role/status indicators, filters, and safe read-only views. Do not disable/enable accounts, edit roles, invite people, or modify organization records.
+- Activities, notifications, chat, feedback, uploads, and content tools: inspect displayed controls and ordinary read-only states. Do not send messages, post content, upload files, or trigger notifications unless I approve that exact test using designated synthetic data.
+- Forms: if I approve a non-mutating form check, use only empty values or benign obviously invalid formats through the normal UI, and do not submit if submission could create, send, publish, or modify anything.
+- Browser-visible security configuration: report only what is directly observable through the supplied browser/report or authorized normal browsing. Mark unavailable details “not assessed.” Do not manipulate requests or session material.
+
+D. Compare with supplied evidence
+Use any supplied Playwright report or test source to identify what a prior automated run claims to have checked. Clearly separate:
+- “Seen in the supplied report/source”
+- “Observed by me during this authorized review”
+- “Not verified”
+Do not call an old test result a current finding. If source code or a report is incomplete, say so.
+
+REPORT FORMAT
+Return a concise but complete report with:
+1. Scope and authorization confirmed (approved host/environment, roles, exclusions, and allowed data changes).
+2. Materials reviewed and their limitations.
+3. Actual pages, roles, and controls observed, organized by application area.
+4. A results table with columns:
+   ID | Role | Page/control | Safe check | Expected behavior (or “not provided”) | Observed behavior | Status (Pass / Concern / Not assessed) | Evidence
+5. For each confirmed concern: title, practical severity, affected page/control, observed evidence, safe normal-UI reproduction steps, confidence, limitations, and a recommended fix.
+6. A separate list of unverified concerns and items not assessed.
+7. Any test data created and its cleanup status.
+8. A clear statement that a limited review with no confirmed findings does not prove the application is secure.
+
+Do not include exploit payloads, secrets, real personal data, or instructions for attacking the application or another system. Be precise: distinguish confirmed observations from assumptions and recommendations.

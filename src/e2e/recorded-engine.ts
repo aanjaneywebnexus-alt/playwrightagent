@@ -12,7 +12,7 @@ import path from 'node:path';
 import { login } from '../login.js';
 import { announce, linger } from '../watch.js';
 import { auditUi, clearUiMarks } from '../ui-audit.js';
-import { productionGuard } from '../config.js';
+import { e2eMutationReason } from '../config.js';
 
 export type Actor = 'candidate' | 'superAdmin' | 'verifier' | 'reviewer' | 'jobAdmin';
 const keys: Record<Actor, [string, string]> = {
@@ -28,18 +28,7 @@ export function setting(name: string): string {
   return value;
 }
 export function approved(): void {
-  if (
-    process.env.HOSTED_TEST_ENV_APPROVED !== 'true' ||
-    process.env.ENABLE_MUTATIONS !== 'true' ||
-    process.env.RUN_E2E !== 'true'
-  )
-    throw new Error(
-      'E2E mutation permission missing: set HOSTED_TEST_ENV_APPROVED=true, ENABLE_MUTATIONS=true and RUN_E2E=true for this authorized TEST environment'
-    );
-  const guard = productionGuard(
-    process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'https://skillpassport.hireacoder.in',
-    'Data-changing journeys'
-  );
+  const guard = e2eMutationReason();
   if (guard) throw new Error(guard);
 }
 export function fixture(name: string): string {

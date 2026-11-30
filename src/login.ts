@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type TestInfo } from '@playwright/test';
 import { watchPage, linger } from './watch.js';
 import { auditUi, clearUiMarks } from './ui-audit.js';
 
@@ -7,7 +7,7 @@ import { auditUi, clearUiMarks } from './ui-audit.js';
 // LOGIN - COMPATIBLE WITH RECORDED ENGINE
 // ======================================================
 
-export async function login(page: Page, email: string, password: string): Promise<void> {
+export async function login(page: Page, email: string, password: string, testInfo?: TestInfo): Promise<void> {
   if (!email?.trim()) {
     throw new Error('Login email is missing.');
   }
@@ -78,6 +78,25 @@ export async function login(page: Page, email: string, password: string): Promis
     console.log('Alerts:', alerts);
     console.log('Validation:', validation);
     console.log('=== END LOGIN FAILURE ===\n');
+
+    if (testInfo) {
+      await testInfo.attach('login-failure-screenshot', {
+        body: await page.screenshot({ fullPage: true }).catch(() => Buffer.alloc(0)),
+        contentType: 'image/png'
+      });
+      await testInfo.attach('login-failure-diagnostics', {
+        body: JSON.stringify(
+          {
+            url: page.url(),
+            alerts,
+            validation
+          },
+          null,
+          2
+        ),
+        contentType: 'application/json'
+      });
+    }
 
     throw new Error('Login remained on the login page. ' + 'Check authentication errors and role configuration.', {
       cause: error

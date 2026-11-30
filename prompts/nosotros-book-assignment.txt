@@ -1,0 +1,29 @@
+Test the book assignment builder on https://dev.nosotrosonline.com as the SuperAdmin. Data changes are allowed, but ONLY on the assignment this test creates. Never edit, reorder or delete any other activity, assignment or book.
+
+Getting there:
+1. You start logged in as the SuperAdmin (Home dashboard).
+2. Open the Book section from the main menu, then Book listing.
+3. Find the book "Anécdotas 1" (use the search box if there is one) and click its edit (pencil) icon.
+4. In the book editor, open the Activities section.
+
+Part 1 - Build a new assignment with every question type:
+5. Start a new assignment. Name it "QA-AUTO Assignment <today's date and time>" so it can be found again and is clearly test data.
+6. Open the list of question types and note every type it offers (there should be 15). Add one question of EACH type, in the order listed.
+7. Give every question a short, unique text that names its type and number, e.g. "Q3 Multiple choice: pick the verb". Fill in every required field the type asks for (options, correct answers, points, etc.).
+8. Inside every question add 2 sub-questions with unique text, e.g. "Q3.1 ..." and "Q3.2 ...".
+9. Before saving, rearrange the questions: move the last question to the top, move one question from the middle down, and swap two sub-questions inside one question.
+10. After every move, check that EVERY question and sub-question still shows exactly the text, options and answers you typed. Report any field that went blank, reverted, duplicated, jumped to another question or disappeared.
+11. Save the assignment. Check that a success message appears and no error shows.
+
+Part 2 - Reopen and edit:
+12. Leave the editor, come back to Anécdotas 1 > edit > Activities and open "QA-AUTO Assignment ..." again.
+13. Check that all 15 questions and all 30 sub-questions are there, in the order you saved them, with the text, options and answers you typed.
+14. Edit the text of 3 questions and 2 sub-questions.
+15. Rearrange again: move the first question to the end and swap two sub-questions.
+16. Add a new sub-question to 2 existing questions, and add 2 brand new questions (any types) with 2 sub-questions each.
+17. After every edit and move, check again that nothing reset or disappeared.
+18. Save. Reopen the assignment one more time and check that every edit, the new order, the new sub-questions and the new questions were all kept. Nothing may have reverted to the Part 1 values.
+
+Report as a bug: any value that resets, any question or sub-question that disappears or duplicates, an order that is not kept after saving, a save that fails or shows an error, and any question type that cannot be added or saved.
+
+Clean-up: at the very end, if the activity list has a delete option, delete only "QA-AUTO Assignment ..." (the one this test created) and confirm it is gone.

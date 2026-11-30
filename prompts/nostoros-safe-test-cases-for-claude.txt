@@ -1,0 +1,535 @@
+NOSTOROS / NOSOTROS — SAFE REVIEW TEST CASES AND PLAYWRIGHT CODE
+
+This file is for a limited, authorized, non-destructive review of the educational application referred to in project materials as “Nosotros” (also called “Nostoros” by the requester). It contains runnable browser-only smoke/inventory checks, an owner-authored synthetic canary matrix for role-specific UI data-exposure checks, and a manual test-case checklist for the app areas named in the supplied materials.
+
+Do not assume the attached Playwright HTML report is the app, that it names the current target, or that its previous results are current. Do not execute scripts embedded in reports. Do not test any site until the user explicitly confirms the exact host and authorization.
+
+SCOPE AND SAFETY GATE
+Before running any code or browsing, ask the user to confirm:
+- Exact approved base URL and that they own the system or are authorized to review it.
+- Environment type: local or staging only for this file. Do not test production.
+- Exact roles/accounts allowed, and which supplied Playwright storage-state file belongs to each role.
+- Excluded pages, records, integrations, and data.
+- Whether any test-data changes are authorized. This file's code is read-only and must remain so.
+
+Never request, print, commit, or upload passwords, access tokens, cookies, or storage-state contents. The storage-state file is sensitive and should remain local. Do not click controls that create, edit, publish, upload, assign, send, disable, enable, or delete data. Do not invoke hidden endpoints or inspect/modify request or response bodies or authentication headers.
+
+The project materials identify these roles and application areas. Treat this as a checklist of things to look for, not proof the current build has them:
+- Roles: student, teacher, a second/non-member teacher (teacher2), SuperAdmin/admin, district admin, district admin-all.
+- Areas: sign-in/session, student and teacher dashboards, classes, rosters, class feature permissions, gradebook, books, activities/assignments, User Management/data browser, district administration, admin dashboard, student activity, instruction, bookmarks, standards, announcements, notifications, chat, feedback, how-to-video requests, and prohibited-word settings.
+- A prior test workflow mentions the SuperAdmin Books area, “Anécdotas 1,” and its Activities/assignment editor. Do not edit that book or any existing assignment.
+- Project test materials document two student role-boundary example paths: `/teacher/home` and `/data-browser`. Only check these if the user confirms the student account and these checks are in scope.
+
+RUNNABLE CODE
+The following is a standalone Playwright TypeScript spec. Save as `nostoros-safe-review.spec.ts`. It performs only page navigation to the explicitly configured base URL, the two documented student route examples, and exact same-origin UI paths in the owner-authored matrix. It does not submit forms or issue API requests.
+
+Prerequisites on a local/staging test machine:
+1. Install Node.js and Playwright in a dedicated local test project.
+2. Save an authorized test account's Playwright storage state locally. Do not include it with this prompt or upload it to Claude.
+3. Set environment variables in the local terminal. Example PowerShell:
+
+   $env:NOSTOROS_SCOPE_APPROVED = "yes"
+   $env:NOSTOROS_ENVIRONMENT = "staging"
+   $env:NOSTOROS_BASE_URL = "https://YOUR-APPROVED-STAGING-HOST"
+   $env:NOSTOROS_APPROVED_HOST = "YOUR-APPROVED-STAGING-HOST"
+   $env:NOSTOROS_ROLE = "student"
+   $env:NOSTOROS_STORAGE_STATE = "C:\QA\private\student-state.json"
+   $env:NOSTOROS_UI_MATRIX = ".\ui-access-matrix.json"
+   npx playwright test .\nostoros-safe-review.spec.ts --workers=1
+
+For a local app, use `NOSTOROS_ENVIRONMENT=local` and an explicitly approved local URL. Do not use a production host. `NOSTOROS_APPROVED_HOST` must be the exact hostname only, without scheme or path. Do not commit the storage-state file.
+The UI matrix is optional. It may contain only explicitly approved, normal UI page paths and synthetic canary values. The test does not call APIs directly, follow external links, print page contents, or take screenshots. Run it separately for each role with that role's private local storage-state file.
+
+Example `ui-access-matrix.json` (replace all placeholders with approved UI paths and synthetic markers; this file is local test data and must not contain credentials or personal information):
+
+```json
+{
+  "approvedHost": "YOUR-APPROVED-STAGING-HOST",
+  "checks": [
+    {
+      "id": "student-own-record-positive-control",
+      "description": "Student sees only their own synthetic marker on the own-profile UI page",
+      "role": "student",
+      "path": "/OWNER-CONFIRMED-NORMAL-UI-PATH",
+      "canary": "QA-CANARY-STUDENT-A-REPLACE",
+      "expectVisible": true
+    },
+    {
+      "id": "student-other-synthetic-record",
+      "description": "Student does not see another synthetic account marker on the same approved UI page",
+      "role": "student",
+      "path": "/OWNER-CONFIRMED-NORMAL-UI-PATH",
+      "canary": "QA-CANARY-STUDENT-B-REPLACE",
+      "expectVisible": false
+    }
+  ]
+}
+```
+
+The owner must verify each path is a normal UI page and define the expected visibility for each role before running. Add positive controls (`expectVisible: true`) for data the test account is supposed to see, so a page that fails to load cannot falsely look like a successful access-control check. Never seed or check real personal data.
+
+CODE:
+
+```typescript
+import { test, expect, type Page, type Response } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+
+const baseUrl = process.env.NOSTOROS_BASE_URL ?? '';
+const approvedHost = process.env.NOSTOROS_APPROVED_HOST ?? '';
+const environment = process.env.NOSTOROS_ENVIRONMENT ?? '';
+const role = (process.env.NOSTOROS_ROLE ?? '').toLowerCase();
+const storageState = process.env.NOSTOROS_STORAGE_STATE;
+const uiMatrixPath = process.env.NOSTOROS_UI_MATRIX ?? '';
+
+interface UiAccessCheck {
+  id: string;
+  description: string;
+  role: string;
+  path: string;
+  canary: string;
+  expectVisible: boolean;
+}
+
+interface UiAccessMatrix {
+  approvedHost: string;
+  checks: UiAccessCheck[];
+}
+
+function scopeIsValid(): boolean {
+  if (process.env.NOSTOROS_SCOPE_APPROVED !== 'yes') return false;
+  if (!['local', 'staging'].includes(environment)) return false;
+  if (!baseUrl || !approvedHost) return false;
+
+  try {
+    const url = new URL(baseUrl);
+    const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.hostname !== approvedHost) return false;
+    if (url.username || url.password || url.search || url.hash) return false;
+    if (url.protocol !== 'https:' && !(environment === 'local' && isLocal && url.protocol === 'http:')) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function loadUiAccessMatrix(): UiAccessMatrix | null {
+  if (!uiMatrixPath) return null;
+  if (!existsSync(uiMatrixPath)) {
+    throw new Error(`NOSTOROS_UI_MATRIX does not exist: ${uiMatrixPath}`);
+  }
+
+  const parsed: unknown = JSON.parse(readFileSync(uiMatrixPath, 'utf8'));
+  if (!isRecord(parsed) || typeof parsed.approvedHost !== 'string' || !Array.isArray(parsed.checks)) {
+    throw new Error('UI access matrix must contain approvedHost and checks.');
+  }
+  if (parsed.approvedHost !== approvedHost) {
+    throw new Error('UI access matrix host must exactly match NOSTOROS_APPROVED_HOST.');
+  }
+
+  const checks: UiAccessCheck[] = [];
+  for (const value of parsed.checks) {
+    if (!isRecord(value)) {
+      throw new Error('Each UI matrix check must be an object.');
+    }
+    const { id, description, role, path, canary, expectVisible } = value;
+    if (
+      typeof id !== 'string' ||
+      typeof description !== 'string' ||
+      typeof role !== 'string' ||
+      typeof path !== 'string' ||
+      !path.startsWith('/') ||
+      path.includes('?') ||
+      path.includes('#') ||
+      path.includes('..') ||
+      /^\/api(?:\/|$)/i.test(path) ||
+      typeof canary !== 'string' ||
+      !/^QA-CANARY-[A-Za-z0-9-]{8,100}$/.test(canary) ||
+      typeof expectVisible !== 'boolean'
+    ) {
+      throw new Error('Each UI matrix check must use a normal same-origin UI path and synthetic QA-CANARY marker.');
+    }
+    checks.push({ id, description, role, path, canary, expectVisible });
+  }
+  return { approvedHost: parsed.approvedHost, checks };
+}
+
+test.use({
+  ...(storageState ? { storageState } : {}),
+  trace: 'off',
+  video: 'off',
+});
+
+test.beforeEach(() => {
+  test.skip(!scopeIsValid(), 'Requires explicit authorization and an exact local/staging host.');
+});
+
+const restrictedPages = new WeakSet<Page>();
+
+async function restrictNetworkToApprovedOrigin(page: Page): Promise<void> {
+  if (restrictedPages.has(page)) return;
+  const origin = new URL(baseUrl).origin;
+  await page.route('**/*', async (route) => {
+    try {
+      if (new URL(route.request().url()).origin !== origin) {
+        await route.abort();
+        return;
+      }
+    } catch {
+      await route.abort();
+      return;
+    }
+    await route.continue();
+  });
+  restrictedPages.add(page);
+}
+
+async function openApprovedPage(page: Page, path = '/'): Promise<Response | null> {
+  const target = new URL(path, baseUrl);
+  const origin = new URL(baseUrl).origin;
+  if (target.origin !== origin) {
+    throw new Error('Refusing to navigate outside the explicitly approved origin.');
+  }
+  await restrictNetworkToApprovedOrigin(page);
+  const response = await page.goto(target.toString(), { waitUntil: 'domcontentloaded' });
+  if (new URL(page.url()).origin !== origin) {
+    throw new Error('The approved page redirected outside the explicitly approved origin.');
+  }
+  return response;
+}
+
+async function visibleInventory(page: Page) {
+  return page.evaluate(() => {
+    const text = (element: Element | null) =>
+      (element?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 180);
+
+    const links = Array.from(document.querySelectorAll('a')).map((anchor) => {
+      const url = new URL(anchor.href, location.href);
+      return {
+        label: text(anchor) || anchor.getAttribute('aria-label') || '',
+        origin: url.origin,
+        path: url.pathname,
+      };
+    });
+
+    const controls = Array.from(
+      document.querySelectorAll('button, input, select, textarea, [role="button"], [role="tab"]'),
+    ).map((element) => ({
+      tag: element.tagName.toLowerCase(),
+      role: element.getAttribute('role') ?? '',
+      type: element.getAttribute('type') ?? '',
+      label:
+        element.getAttribute('aria-label') ??
+        element.getAttribute('name') ??
+        text(element),
+      required:
+        element instanceof HTMLInputElement ||
+        element instanceof HTMLSelectElement ||
+        element instanceof HTMLTextAreaElement
+          ? element.required
+          : false,
+    }));
+
+    return {
+      title: document.title,
+      headings: Array.from(document.querySelectorAll('h1, h2, h3')).map(text).filter(Boolean),
+      navigationLabels: Array.from(document.querySelectorAll('nav')).map(text).filter(Boolean),
+      links,
+      controls,
+    };
+  });
+}
+
+test('approved entry page loads and exposes an observable UI', async ({ page }) => {
+  const response = await openApprovedPage(page);
+  expect(response, 'The browser should receive a document response.').not.toBeNull();
+  expect(response!.status(), 'The entry page should not return a server error.').toBeLessThan(500);
+  await expect(page.locator('body')).toBeVisible();
+
+  const inventory = await visibleInventory(page);
+  console.log(
+    'READ-ONLY UI INVENTORY SUMMARY:',
+    JSON.stringify({
+      titlePresent: Boolean(inventory.title),
+      headingCount: inventory.headings.length,
+      navigationCount: inventory.navigationLabels.length,
+      linkCount: inventory.links.length,
+      controlCount: inventory.controls.length,
+    }),
+  );
+  expect(inventory.title.length > 0 || inventory.headings.length > 0 || inventory.controls.length > 0)
+    .toBeTruthy();
+});
+
+test('visible in-scope links do not silently point to a different origin', async ({ page }) => {
+  await openApprovedPage(page);
+  const inventory = await visibleInventory(page);
+  const externalLinks = inventory.links.filter((link) => link.origin !== new URL(baseUrl).origin);
+
+  // Report only. Do not log destinations or follow external links.
+  console.log(`External links found but not followed: ${externalLinks.length}`);
+  expect(await page.url()).toContain(new URL(baseUrl).host);
+});
+
+test('visible forms and controls have an inspectable label or accessible name', async ({ page }) => {
+  await openApprovedPage(page);
+  const inventory = await visibleInventory(page);
+
+  const unnamed = inventory.controls.filter((control) => !control.label.trim());
+  if (unnamed.length) {
+    console.warn(`Controls needing manual accessible-name review: ${unnamed.length}`);
+  }
+
+  // This is an inventory check, not an assertion that every decorative/custom control is a defect.
+  expect(await page.locator('body')).toBeVisible();
+});
+
+test('student does not see teacher dashboard content at the documented route', async ({ page }) => {
+  test.skip(role !== 'student' || !storageState, 'Run only with the explicitly approved student test account.');
+  await openApprovedPage(page, '/teacher/home');
+
+  await expect(
+    page.getByRole('heading', { name: 'Welcome to ONE WAY EDUCATION', level: 1 }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('navigation', { name: 'Teacher main navigation' }),
+  ).toHaveCount(0);
+});
+
+test('student does not see SuperAdmin User Management at the documented route', async ({ page }) => {
+  test.skip(role !== 'student' || !storageState, 'Run only with the explicitly approved student test account.');
+  await openApprovedPage(page, '/data-browser');
+
+  await expect(page.getByRole('heading', { name: 'User Management', level: 1 })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Students', exact: true })).toHaveCount(0);
+});
+
+test('approved entry page security headers are recorded without probing other paths', async ({ page }) => {
+  const response = await openApprovedPage(page);
+  expect(response, 'The approved page should return a document response.').not.toBeNull();
+
+  const headers = await response!.allHeaders();
+  const contentSecurityPolicy = headers['content-security-policy'] ?? '';
+  const securityHeaderReport = {
+    https: new URL(page.url()).protocol === 'https:',
+    strictTransportSecurity: Boolean(headers['strict-transport-security']),
+    contentSecurityPolicy: Boolean(contentSecurityPolicy),
+    contentSecurityPolicyFrameAncestors: /\bframe-ancestors\b/i.test(contentSecurityPolicy),
+    xContentTypeOptionsNosniff: /nosniff/i.test(headers['x-content-type-options'] ?? ''),
+    frameOptions: Boolean(headers['x-frame-options']),
+    referrerPolicy: Boolean(headers['referrer-policy']),
+    permissionsPolicy: Boolean(headers['permissions-policy']),
+  };
+
+  // Presence is evidence to review, not proof the policy is correct or sufficient.
+  console.log('PASSIVE SECURITY HEADER INVENTORY:', JSON.stringify(securityHeaderReport, null, 2));
+  expect(await page.locator('body')).toBeVisible();
+});
+
+test('owner-approved role UI matrix shows only expected synthetic canaries', async ({ page }) => {
+  const matrix = loadUiAccessMatrix();
+  test.skip(!matrix, 'Set NOSTOROS_UI_MATRIX to an owner-approved UI-only synthetic canary matrix.');
+  test.skip(!storageState || !role, 'Set the current test role and its local storage-state file.');
+
+  const checks = matrix!.checks.filter((check) => check.role.toLowerCase() === role);
+  test.skip(!checks.length, `The UI matrix has no checks for role "${role}".`);
+
+  await restrictNetworkToApprovedOrigin(page);
+  for (const check of checks) {
+    const target = new URL(check.path, baseUrl);
+    expect(target.origin, `${check.id}: page must stay on the approved origin.`).toBe(new URL(baseUrl).origin);
+    expect(target.pathname, `${check.id}: path must not be normalized.`).toBe(check.path);
+
+    await page.goto(target.toString(), { waitUntil: 'domcontentloaded' });
+    expect(new URL(page.url()).origin, `${check.id}: page must not redirect off-origin.`).toBe(
+      new URL(baseUrl).origin,
+    );
+    await expect(page.locator('body')).toBeVisible();
+
+    const markerVisible = await page.evaluate((marker) => document.body.innerText.includes(marker), check.canary);
+    expect(
+      markerVisible,
+      `${check.id} (${check.role}): synthetic canary visibility did not match the owner's expectation.`,
+    ).toBe(check.expectVisible);
+  }
+});
+```
+
+TEST CASE CATALOG — RUN ONLY WHEN THE RELEVANT ROLE AND PAGE ARE IN SCOPE
+These are safe, read-only browser observations. Do not guess missing URLs or click actions that change data. For each case, record the role, page reached through normal navigation, visible element, expected behavior if the owner provided one, observed result, and evidence with sensitive information redacted.
+
+TC-01 — Entry page and sign-in screen
+- Open only the approved base URL.
+- Record page title, headings, visible sign-in fields, labels, required indicators, help links, and buttons.
+- Do not enter credentials or submit the form as part of this case.
+- Note broken layout, missing accessible names, or visible error details.
+
+TC-02 — Signed-in navigation inventory
+- Use only the supplied storage state for the role approved by the owner.
+- Record visible navigation labels and pages available through those controls.
+- Do not follow links outside the approved origin or activate controls that mutate data.
+- Do not infer missing routes.
+
+TC-03 — Student dashboard and assigned class view
+- Navigate using the student's visible menu.
+- Record dashboard headings, class cards, and visible assigned activity summaries.
+- Do not open another student's profile or change/submit an activity.
+
+TC-04 — Teacher dashboard and own class view
+- Navigate using the teacher's visible menu.
+- Record visible class names only if they are synthetic or explicitly approved for reporting.
+- Inspect the teacher's own class roster/summary without editing membership, grades, or settings.
+
+TC-05 — Non-member teacher visibility
+- Use only a separate test teacher account explicitly provided for this purpose.
+- Compare visible class navigation with the role expectations supplied by the owner.
+- Do not attempt to open another teacher's class or records.
+
+TC-06 — Student role-boundary examples
+- If explicitly authorized, use the student account to visit only `/teacher/home` and `/data-browser`, which are paths documented by supplied project tests.
+- Confirm protected page content is not visible.
+- Do not try other paths, change IDs, or inspect API responses.
+
+TC-07 — SuperAdmin dashboard and User Management inventory
+- Use only the authorized SuperAdmin test account.
+- Record visible headings, labels, filters, and status indicators.
+- Do not inspect or report real user personal data. Do not change roles/statuses, invite users, or alter records.
+
+TC-08 — District administration inventory
+- Use only the authorized district-admin test account.
+- Record the visible organization-level navigation and non-sensitive summaries.
+- Do not open real user records or change district settings.
+
+TC-09 — Books and assignment editor inventory
+- Use only the authorized SuperAdmin test account and normal navigation to Books.
+- A project prompt mentions “Anécdotas 1”; inspect only if the owner confirms this specific book is in scope.
+- Record the visible search field, edit control, Activities area, question types, labels, and required fields.
+- Do not open or change an existing assignment; do not save, reorder, publish, or delete anything.
+- A mutation test requires separate explicit approval for one uniquely named disposable assignment and explicit approval for its cleanup.
+
+TC-10 — Gradebook and class permissions
+- Use only the authorized teacher account and its own class.
+- Record visible gradebook columns, averages, and feature-permission labels.
+- Do not edit grades or class permissions, and do not compare against another teacher's data.
+
+TC-11 — Student activity, instruction, bookmarks, and standards
+- Use only the authorized account's own visible records.
+- Record available controls and read-only content.
+- Do not create, remove, or submit records.
+
+TC-12 — Notifications, chat, feedback, and requests
+- Record visible notification, chat, feedback, or how-to-video request controls.
+- Do not send messages, post feedback, create requests, or trigger notifications.
+- Do not open external integrations.
+
+TC-13 — Ordinary form validation (read-only observation)
+- Inspect labels, helper text, required markers, and browser validation attributes.
+- Do not submit forms, including empty forms, if submission could create, send, publish, or update anything.
+- If an owner separately approves a harmless validation action, use only empty or plainly benign values and stop before any persistent submission.
+
+TC-14 — Sign-out and session behavior
+- Only if the owner explicitly approves signing out of the designated test account, use the visible sign-out control.
+- Confirm the visible app returns to a signed-out state.
+- Do not copy, inspect, or report cookies, tokens, or storage-state contents.
+
+TC-15 — Privacy and error-state observation
+- Record only information visible in the authorized test account.
+- If a page shows unexpected personal data, secrets, stack traces, or internal details, stop, redact evidence, and report only the minimum needed to locate the issue.
+- Do not attempt to access further data to confirm a suspected exposure.
+
+TC-16 — Keyboard and accessible-name review
+- Use ordinary keyboard navigation to reach visible links, buttons, and tabs.
+- Note whether focus is visible and whether controls have understandable names.
+- Do not activate actions that could change data.
+
+AUTHORIZED SECURITY / PENTEST REVIEW — SAFE, LIMITED TEST CASES
+This is a low-impact security review, not an exploit exercise. Perform only on the exact local/staging host, account roles, and pages confirmed by the owner. Do not run vulnerability scanners or attempt to exploit weaknesses. If an issue would require an exploit attempt to confirm, stop and report it as unverified.
+
+SEC-01 — HTTPS and transport configuration (passive)
+- Observe whether the approved staging page uses HTTPS.
+- Record whether the response contains Strict-Transport-Security.
+- Do not test downgrade behavior, alternate hosts, or production endpoints.
+
+SEC-02 — Browser security-header inventory (passive)
+- On the approved entry page only, record presence/absence of Content-Security-Policy, CSP `frame-ancestors`, X-Content-Type-Options `nosniff`, X-Frame-Options, Referrer-Policy, Permissions-Policy, and Strict-Transport-Security.
+- Treat header presence as an observation, not proof the policy is correct. Do not make up policy requirements; ask the owner for a baseline if needed.
+- Do not visit unapproved paths or send crafted headers.
+
+SEC-03 — Role-visible page boundaries (normal browser only)
+- With each owner-approved test role, compare visible navigation and page content against the access expectations the owner supplies.
+- The only documented student route examples in the supplied materials are `/teacher/home` and `/data-browser`; use those only if expressly approved.
+- Record whether the protected page content appears. Do not change URL identifiers, try hidden routes, query APIs, or attempt to retrieve another person’s data.
+- A suspected access-control issue must be recorded with minimum evidence and left unverified if confirming it would expose other users’ records.
+
+SEC-04 — Sign-out behavior (owner approval required)
+- Sign out only the designated disposable test account using the normal visible sign-out control.
+- Confirm the visible app returns to a signed-out page. If the owner explicitly approves, revisit the page previously open using normal browser navigation and note whether protected content is displayed.
+- Do not inspect, copy, replay, or report cookies, tokens, or browser storage.
+
+SEC-05 — Privacy and error disclosure
+- During normal page use, note whether a visible error includes stack traces, internal paths, configuration details, credentials, or data unrelated to the test account.
+- Do not provoke server errors, use malformed attack input, or investigate exposed data further. Stop and redact evidence if sensitive data appears.
+
+SEC-06 — Form and upload safety (inventory only)
+- Record visible validation guidance, accepted file types, and whether a control appears to upload or submit.
+- Do not submit forms or upload files. Do not test file execution, malicious content, oversized files, or bypasses.
+- A functional submission test requires separate written approval for the exact form, synthetic data, and cleanup plan.
+
+SEC-07 — External links and integrations
+- Inventory visible external origins, but do not follow links or make requests to them.
+- Do not test SSO, email, payments, chat integrations, or other third-party systems without their own explicit authorization.
+
+SEC-08 — Browser security and accessibility configuration
+- Record missing accessible names, visible keyboard focus issues, and obvious browser warnings encountered through normal navigation.
+- Do not treat an accessibility observation as a confirmed security vulnerability.
+
+SEC-09 — Owner-provided security requirements
+- Compare observed behavior only against written requirements the owner supplies (for example, intended role/page access or required headers).
+- If no requirement exists, report “expected behavior not provided” rather than declaring a vulnerability from assumptions.
+
+SEC-10 — Synthetic cross-role data exposure checks (controlled canary only)
+- Use only two or more disposable test accounts and synthetic records created by the owner in local/staging. The owner must state which role should and should not see each record before testing.
+- Use a unique random marker such as `QA-CANARY-ONLY-<random>` in a harmless synthetic record. Do not include real names, emails, student work, grades, messages, or personal data.
+- Sign in as the role that should not have access. Navigate only through that role's normal visible menus and inspect only the specific in-scope pages named by the owner.
+- Check whether the exact synthetic marker appears in visible page text, tables, cards, notifications, or search results. Do not search broadly, enumerate records, change identifiers, open another user's record, or query APIs.
+- The optional Playwright check above can check the approved entry page. For other pages, have the tester navigate normally and perform the same exact-marker check; do not guess routes or selectors.
+- If the marker appears, stop that test. Record the role, page heading, time, and that the synthetic marker appeared. Do not save the full page, screenshot, record contents, or response data. Report the minimum evidence needed and notify the owner.
+- Confirm results only with the synthetic accounts and records the owner designated. Never use real accounts or real user data to reproduce a suspected exposure.
+
+SEC-11 — Synthetic data visibility by feature
+- For each owner-approved feature (for example, a class list, activity list, gradebook, or notification panel), the owner must identify the test account that owns the synthetic record and the role that is expected to see it.
+- As the allowed role, confirm the record is visible only where expected using ordinary UI navigation.
+- As a role that should not see it, inspect only the specific normal UI page approved by the owner and check for the exact synthetic marker. Do not attempt direct URLs, API calls, ID changes, or hidden-route discovery.
+- A missing marker is not proof of correct authorization across the whole system. Report exactly which page and role were checked.
+
+SEC-12 — Unintended sensitive content
+- If a normal page unexpectedly displays real personal data, credentials, or another user's record, stop immediately. Do not inspect more fields, copy it, take a screenshot, or attempt to reproduce it.
+- Report the page heading, the test role, approximate time, and a high-level description with all personal values redacted. Notify the system owner through the agreed private channel.
+- Do not use the exposed data to test whether more records are accessible.
+
+SEC-13 — Role-specific UI canary matrix (integrated from the supplied archive)
+- Configure exact normal UI page paths, role names, and synthetic markers in the local `ui-access-matrix.json` example above.
+- Run once per role, using only that role's private local storage state. The browser test checks visible page text for the exact marker and asserts the owner's expected visibility.
+- Include positive controls for that role's own synthetic data as well as absence checks for synthetic data the role should not see.
+- The test refuses a different hostname, off-origin redirects, query strings, fragments, parent-path traversal, and `/api` paths. It never prints page contents or the canary value.
+- A marker appearing where it should be absent is a finding to report; stop further checks for that case and notify the owner. Never replace synthetic markers with real user data.
+
+SEC-14 — API access-control tests from the supplied archive (not run by this prompt)
+- The supplied ZIP's main harness issues authenticated API requests to configured record/object paths, including cross-account reads, and includes an optional grade-change `PATCH`.
+- Those active API requests and the write test are intentionally not included as runnable tests here. They can expose or alter records if misconfigured.
+- If an API-level assessment is required, have the system owner and security team scope a separate controlled test using a dedicated local/staging environment, synthetic accounts/data, reviewed endpoints, backups, and a rollback plan. Do not run the ZIP's mutation test against real or shared data.
+
+REPORTING REQUIREMENTS
+Separate “observed in the supplied report/source” from “observed during this current authorized review.” Do not convert an old test result into a current finding. Use this table:
+
+| ID | Role | Page/control | Check | Expected behavior | Observed behavior | Status (Pass / Concern / Not assessed) | Evidence |
+|---|---|---|---|---|---|---|---|
+
+For confirmed concerns, include practical severity, page/control, exact safe reproduction through normal UI, evidence, confidence, limitations, and a remediation recommendation. For a synthetic canary match, never include the full page text or the underlying record contents. List unverified concerns separately. State which cases were not assessed and why. Report all test data created (this code creates none). A clean result from these limited checks does not prove the application is secure.
+
+Do not include exploit payloads or instructions, or perform API probing, scanning, brute force, session manipulation, identifier tampering, or data-changing tests. This safe review is not a substitute for a separately scoped professional penetration test.

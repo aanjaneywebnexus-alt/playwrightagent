@@ -5,37 +5,55 @@ import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { stripVTControlCharacters } from 'node:util';
 import path from 'node:path';
 import * as prettier from 'prettier';
 import { MUTATING } from '../replay.js';
+import { accountKey } from '../site/login.js';
 import { RUNS_DIR } from '../prompt/report.js';
 import type { PromptRunResult } from '../prompt/agent.js';
 import type { VerifyInput } from '../prompt/verify.js';
 
-// Saves a PASSED AI prompt run as a normal Playwright test, so it can be re-run for free without the AI.
+// Saves an AI prompt run as a normal Playwright test, so it can be re-run for free without the AI.
 //   npm run prompt:save -- latest
 //   npm run prompt:save -- PROMPT-20261028101500-desktop-abcde --name candidate-find-jobs
 //   npm run prompt:save -- latest --replace      (replace the saved test for the same prompt)
-// npm run prompt and npm run site also call this after every passed run (src/cli/auto-save.ts;
-// --no-save or AUTO_SAVE_TESTS=false turns that off). To keep tests/generated/ free of
-// duplicates and bad tests it refuses:
-//   - runs that didn't pass, bug hunts, and runs with load tests or file uploads
-//   - runs with no check a test can replay (no passed verify, no "text is visible" check); ending
-//     on the right page alone isn't enough. The AI's own judgments are listed as "not checked".
+// npm run prompt and npm run site also call this after every passed or failed run
+// (src/cli/auto-save.ts; --no-save or AUTO_SAVE_TESTS=false turns that off).
+// Output, one folder per site: tests/generated/<site>/passed/ or .../failed/<name>.spec.ts, and
+// <name>.md, the same test written out as a test case (steps and expected results) for people.
+//   - A passed run becomes a working test: it must pass on replay.
+//   - A failed run becomes a bug check: the checks code measured as failed are replayed expecting
+//     the right result, so it fails while the bug is there and passes once it's fixed. It must
+//     fail on replay, and only at those checks. npm run bugs re-checks them; normal runs skip them.
 // Each passed verify check becomes an assertion that runs the same code (src/prompt/verify.ts).
 // Detours the AI took are left out, and exact counts of live data are replayed as "at least 1"
-// (see withoutDetours and loosened below).
+// (see withoutDetours and loosened below). To keep the folders free of duplicates and bad tests
+// it refuses:
+//   - blocked/incomplete/unverified runs, bug hunts, and runs with load tests or file uploads
+//   - runs with no check a test can replay (no verify, no "text is visible" check); ending on the
+//     right page alone isn't enough. The AI's own judgments are listed as "not checked".
+//   - a failed run whose failure no code measured (only the AI's judgment, or a step it couldn't do)
 //   - a run whose actions are identical to a test already saved (tests/generated/index.json)
 //   - a second test for the same prompt, site and device, unless --replace
-//   - a test that doesn't pass when replayed once right away (it's deleted again); --no-verify
-//     skips that replay, e.g. for a test that can't run here.
-// Output: tests/generated/<name>.spec.ts, and <name>.md, the same test written out as a test case
-// (steps and expected results) for people. Run the tests with npm run test:generated.
+//   - a test that doesn't behave as saved when replayed once right away (it's deleted again);
+//     --no-verify skips that replay, e.g. for a test that can't run here.
 
 const OUT_DIR = 'tests/generated';
 const INDEX = path.join(OUT_DIR, 'index.json');
 
-type Entry = { file: string; fingerprint: string; promptKey: string; runId: string; prompt: string; savedAt: string };
+type Entry = {
+  file: string;
+  fingerprint: string;
+  promptKey: string;
+  runId: string;
+  prompt: string;
+  savedAt: string;
+  site?: string;
+  outcome?: 'passed' | 'failed';
+  /** The named .env account the test logs in with (--account); unset for the default account. */
+  account?: string;
+};
 type Step = PromptRunResult['steps'][number];
 
 const args = process.argv.slice(2);
@@ -71,10 +89,11 @@ if (!runId || !runs.includes(runId))
 const run = JSON.parse(await readFile(path.join(RUNS_DIR, runId, 'report.json'), 'utf8')) as PromptRunResult;
 
 // ---- Is it a good test? ---------------------------------------------------------------------
-if (run.status !== 'passed')
+if (run.status !== 'passed' && run.status !== 'failed')
   fail(
-    `run ${runId} ${run.status === 'failed' ? 'failed' : `is ${run.status}`}. Only passed runs can be saved; a saved test must pass to be useful.`
+    `run ${runId} is ${run.status}. Only passed runs (saved as working tests) and failed runs (saved as bug checks) can be saved.`
   );
+const outcome: 'passed' | 'failed' = run.status;
 if (run.mode === 'hunt')
   fail('bug hunts are exploratory, not repeatable tests. Turn a finding into a prompt test, run it, and save that.');
 const okSteps = run.steps.filter(s => s.ok);
@@ -99,6 +118,23 @@ const actions = okSteps.filter(s => ACTIONS.has(s.tool));
 const isAssertion = (s: Step) =>
   (s.tool === 'wait_for_text' && / is visible\.$/.test(s.result)) ||
   (s.tool === 'verify' && s.result.startsWith('PASSED'));
+// A failed run is saved as a bug check: each check code measured as failed (its last attempt) is
+// replayed expecting the result the AI asked for.
+const failedNames = new Set(run.checks.filter(c => !c.passed && c.source === 'code').map(c => c.name));
+const lastVerify = new Map<string, Step>();
+for (const s of actions) if (s.tool === 'verify') lastVerify.set((s.input as VerifyInput).check, s);
+const isBugCheck = (s: Step) =>
+  outcome === 'failed' &&
+  s.tool === 'verify' &&
+  s.result.startsWith('FAILED') &&
+  failedNames.has((s.input as VerifyInput).check) &&
+  lastVerify.get((s.input as VerifyInput).check) === s;
+const bugChecks = actions.filter(isBugCheck);
+const measuredOf = (s: Step) =>
+  s.result
+    .replace(/^FAILED "[^"]*": /, '')
+    .replace(/\s+/g, ' ')
+    .slice(0, 200);
 if (!actions.some(s => !CHECKS.has(s.tool))) fail('the run has no actions to replay (it only looked at the page).');
 
 // The page the run ended on, from the tools' own results.
@@ -111,16 +147,22 @@ for (const s of actions) {
     /now on (\S+) \(/.exec(s.result);
   if (m) finalUrl = m[1];
 }
+// After a failure the AI often looks around elsewhere, so a bug check doesn't pin the last page.
+if (outcome === 'failed') finalUrl = undefined;
 // Ending on the right page alone proves too little: a test must replay at least one real check.
 const checksReplayed = actions.filter(isAssertion).length;
-if (!checksReplayed)
+if (outcome === 'failed' && !bugChecks.length)
+  fail(
+    'no code-measured failure to re-check: the run failed only on checks the AI judged itself (from a screenshot or the page) or on steps it couldn\'t do. Write the failing part as "check that ..." so verify measures it.'
+  );
+if (!checksReplayed && !bugChecks.length)
   fail(
     'nothing to check: none of the run\'s checks can be replayed by code (no passed verify check and no confirmed visible text). Write the prompt as "check that ..." so the AI measures each result with verify, and run it again.'
   );
-const assertions = checksReplayed + (finalUrl ? 1 : 0);
+const assertions = checksReplayed + bugChecks.length + (finalUrl ? 1 : 0);
 // The AI's own judgments (from a screenshot or the page) have no code to replay; say so instead of
-// letting their PASS suggest the saved test covers them.
-const notReplayed = run.checks.filter(c => c.passed && c.source !== 'code');
+// letting their verdict suggest the saved test covers them.
+const notReplayed = run.checks.filter(c => c.source !== 'code');
 
 // ---- Duplicates -----------------------------------------------------------------------------
 const siteKey = run.site ?? 'skillpassport';
@@ -131,20 +173,37 @@ const fingerprint = createHash('sha1')
       run.device.id,
       run.startPath ?? '',
       run.loggedInAtStart ?? false,
-      actions.map(s => [s.tool, s.input])
+      actions.map(s => [s.tool, s.input]),
+      // Only when set, so tests saved before named accounts existed keep their fingerprint.
+      ...(run.account ? [run.account] : [])
     ])
   )
   .digest('hex')
   .slice(0, 12);
 const promptKey = createHash('sha1')
-  .update(JSON.stringify([siteKey, run.device.id, run.prompt.trim().replace(/\s+/g, ' ').toLowerCase()]))
+  .update(
+    JSON.stringify([
+      siteKey,
+      run.device.id,
+      run.prompt.trim().replace(/\s+/g, ' ').toLowerCase(),
+      // The same prompt as another account is a different test.
+      ...(run.account ? [run.account] : [])
+    ])
+  )
   .digest('hex')
   .slice(0, 12);
-await mkdir(OUT_DIR, { recursive: true });
+// One folder per site, then passed/ or failed/.
+const siteHost = new URL(
+  run.site ?? (process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'https://skillpassport.hireacoder.in')
+).hostname.replace(/^www\./, '');
+const OUT = path.join(OUT_DIR, siteHost, outcome).replace(/\\/g, '/');
+const SRC = path.relative(OUT, 'src').replace(/\\/g, '/');
+await mkdir(OUT, { recursive: true });
 const index: Entry[] = existsSync(INDEX) ? JSON.parse(await readFile(INDEX, 'utf8')) : [];
 const live = index.filter(e => existsSync(e.file));
 const same = live.find(e => e.fingerprint === fingerprint);
-if (same) fail(`an identical test is already saved as ${same.file} (from run ${same.runId}).`);
+// --replace may regenerate a test from the same run (e.g. after the saved-test code changed).
+if (same && !replace) fail(`an identical test is already saved as ${same.file} (from run ${same.runId}).`);
 const samePrompt = live.find(e => e.promptKey === promptKey);
 if (samePrompt && !replace)
   fail(
@@ -162,14 +221,18 @@ const slug =
     .split('-')
     .slice(0, 8)
     .join('-') || 'saved-test';
-let file =
-  samePrompt && replace
-    ? samePrompt.file
-    : path
-        .join(OUT_DIR, `${slug}${run.device.id === 'desktop' ? '' : `-${run.device.id}`}.spec.ts`)
-        .replace(/\\/g, '/');
+// --replace keeps the old file name, in this run's folder (a bug check can replace a working test
+// or the other way round; the old file is removed once the new one is saved).
+let file = path
+  .join(
+    OUT,
+    samePrompt && replace
+      ? path.basename(samePrompt.file)
+      : `${slug}${run.device.id === 'desktop' ? '' : `-${run.device.id}`}.spec.ts`
+  )
+  .replace(/\\/g, '/');
 for (let n = 2; !(samePrompt && replace) && existsSync(file); n++)
-  file = path.join(OUT_DIR, `${slug}-${n}.spec.ts`).replace(/\\/g, '/');
+  file = path.join(OUT, `${slug}-${n}.spec.ts`).replace(/\\/g, '/');
 
 const q = (v: unknown) => JSON.stringify(v);
 const roles = [...new Set(actions.filter(s => s.tool === 'login').map(s => (s.input as { role: string }).role))];
@@ -177,10 +240,20 @@ const needsAccount =
   !!run.site &&
   (!!run.loggedInAtStart ||
     actions.some(s => s.tool === 'site_login' || /\{\{(USERNAME|PASSWORD)\}\}/.test(JSON.stringify(s.input))));
+// Typing into a form and then clicking or pressing a key, in a run that was allowed to change data,
+// may well have created or edited something ("Add", "Next", "Done" aren't in MUTATING), so such a
+// site test is guarded too. Login fields don't count.
+const typedThenActed = actions.some(
+  (s, i) =>
+    (s.tool === 'fill' || s.tool === 'select_option') &&
+    !/\{\{(USERNAME|PASSWORD)\}\}/.test(String((s.input as { value?: string }).value ?? '')) &&
+    actions.slice(i + 1).some(a => a.tool === 'click' || a.tool === 'press_key')
+);
 const mutating = actions.some(
   s =>
     (s.tool === 'click' && MUTATING.test((s.input as { name: string }).name)) ||
-    (s.tool === 'press_key' && (s.input as { key: string }).key === 'Enter' && run.mutationsAllowed)
+    (s.tool === 'press_key' && (s.input as { key: string }).key === 'Enter' && run.mutationsAllowed) ||
+    (!!run.site && run.mutationsAllowed && typedThenActed)
 );
 const what = (i: { role: string; name: string; within?: string | null }) =>
   q(`${i.role} "${i.name}"${i.within ? ` within "${i.within}"` : ''}`);
@@ -194,7 +267,7 @@ const isDetour = (s: Step) =>
   s.tool === 'navigate' ||
   s.tool === 'hover' ||
   (s.tool === 'click' && !MUTATING.test((s.input as { name: string }).name)) ||
-  (CHECKS.has(s.tool) && !isAssertion(s));
+  (CHECKS.has(s.tool) && !isAssertion(s) && !isBugCheck(s));
 function withoutDetours(list: Step[]): Step[] {
   const out: Step[] = [];
   for (const s of list) {
@@ -256,13 +329,13 @@ function bodyFor(list: Step[]): string[] {
         break;
       case 'click':
         body.push(
-          `  await (await single(locatorFor(page, ${q(i.role)}, ${q(i.name)}, ${q(i.exact)}, ${q(i.within ?? null)}), ${what(i)})).click();`,
+          `  await (await single(locatorFor(page, ${q(i.role)}, ${q(i.name)}, ${q(i.exact)}, ${q(i.within ?? null)}), ${what(i)}, ${q(i.within ?? null)})).click();`,
           '  await settle(page);'
         );
         break;
       case 'hover':
         body.push(
-          `  await (await single(locatorFor(page, ${q(i.role)}, ${q(i.name)}, ${q(i.exact)}, ${q(i.within ?? null)}), ${what(i)})).hover();`
+          `  await (await single(locatorFor(page, ${q(i.role)}, ${q(i.name)}, ${q(i.exact)}, ${q(i.within ?? null)}), ${what(i)}, ${q(i.within ?? null)})).hover();`
         );
         break;
       case 'fill':
@@ -284,18 +357,37 @@ function bodyFor(list: Step[]): string[] {
         body.push(`  await page.keyboard.press(${q(i.key)});`, '  await settle(page);');
         break;
       case 'wait_for_text':
-        if (isAssertion(s))
+        if (isAssertion(s)) {
+          const seen = {
+            check: `"${i.text}" is visible`,
+            kind: 'text_visible',
+            text: i.text,
+            role: null,
+            name: null,
+            within: null,
+            compare: null,
+            number: null,
+            ...(livePattern(i.text) ? { pattern: livePattern(i.text) } : {})
+          };
           body.push(
-            `  await expect(page.getByText(${livePattern(i.text) ? `new RegExp(${q(livePattern(i.text))}, 'i')` : q(i.text)}).first()).toBeVisible({ timeout: ${Math.max(10, Math.min(60, i.timeout_seconds ?? 10)) * 1000} });`
+            `  try { await expect(page.getByText(${livePattern(i.text) ? `new RegExp(${q(livePattern(i.text))}, 'i')` : q(i.text)}).first()).toBeVisible({ timeout: ${Math.max(10, Math.min(60, i.timeout_seconds ?? 10)) * 1000} }); }`,
+            `  catch (e) { await attachFailure(page, testInfo, ${q(seen)}, { passed: false, measured: 'not visible' }); throw e; }`
           );
-        else body.pop();
+        } else body.pop();
         break;
       case 'verify':
         // The same code that measured it during the AI run, so the saved test checks it identically.
         // A live-data count is loosened (see loosened above).
         if (isAssertion(s))
           body.push(
-            `  { const r = await runVerify(page, ${q(loosened(i).input)}); expect(r.passed, ${q(checkText(i))} + ': ' + r.measured).toBe(true); }`
+            `  { const v = ${q(loosened(i).input)} as const; const r = await runVerify(page, v); await attachFailure(page, testInfo, v, r); expect(r.passed, ${q(checkText(i))} + ': ' + r.measured).toBe(true); }`
+          );
+        // A known bug: expect the right result, exactly as asked (no loosening), and keep going so
+        // every bug in the test is reported.
+        else if (isBugCheck(s))
+          body.push(
+            `  // Known bug: when saved, this measured ${measuredOf(s)}`,
+            `  { const v = ${q(i)} as const; const r = await runVerify(page, v); await attachFailure(page, testInfo, v, r); expect.soft(r.passed, ${q(`BUG: ${i.check}`)} + ': ' + r.measured).toBe(true); }`
           );
         else body.pop();
         break;
@@ -320,22 +412,25 @@ function bodyFor(list: Step[]): string[] {
 const startUrl = run.startPath ? `new URL(${q(run.startPath)}, BASE + '/').href` : 'BASE';
 const imports = [
   `import { test, expect, type Page } from '@playwright/test';`,
-  `import { locatorFor, single } from '../../src/replay.js';`,
-  ...(actions.some(s => s.tool === 'verify' && isAssertion(s))
-    ? [`import { runVerify } from '../../src/prompt/verify.js';`]
-    : []),
-  `import { resolveDevices } from '../../src/devices.js';`,
+  `import { locatorFor, single } from '${SRC}/replay.js';`,
+  // attachFailure puts a highlighted screenshot of a failed check in the Playwright report.
+  ...(actions.some(s => s.tool === 'verify' && (isAssertion(s) || isBugCheck(s)))
+    ? [`import { attachFailure, runVerify } from '${SRC}/prompt/verify.js';`]
+    : actions.some(isAssertion)
+      ? [`import { attachFailure } from '${SRC}/prompt/verify.js';`]
+      : []),
+  `import { resolveDevices } from '${SRC}/devices.js';`,
   ...(roles.length
-    ? [`import { login } from '../../src/login.js';`, `import { credentialsFor } from '../../src/roles.js';`]
+    ? [`import { login } from '${SRC}/login.js';`, `import { credentialsFor } from '${SRC}/roles.js';`]
     : []),
   ...(roles.length || (mutating && !run.site)
     ? [
-        `import { ${[roles.length ? 'authAllowed' : '', mutating && !run.site ? 'mutationAllowed' : ''].filter(Boolean).join(', ')} } from '../../src/config.js';`
+        `import { ${[roles.length ? 'authAllowed' : '', mutating && !run.site ? 'mutationAllowed' : ''].filter(Boolean).join(', ')} } from '${SRC}/config.js';`
       ]
     : []),
   ...(needsAccount
     ? [
-        `import { ${[run.loggedInAtStart || actions.some(s => s.tool === 'site_login') ? 'siteLogin' : '', 'resolveCredentials'].filter(Boolean).join(', ')} } from '../../src/site/login.js';`
+        `import { ${[run.loggedInAtStart || actions.some(s => s.tool === 'site_login') ? 'siteLogin' : '', 'resolveCredentials'].filter(Boolean).join(', ')} } from '${SRC}/site/login.js';`
       ]
     : [])
 ];
@@ -347,8 +442,15 @@ const guards = [
   ),
   ...(needsAccount
     ? [
-        `  const account = resolveCredentials(BASE, {});`,
-        `  test.skip(!account, 'Needs the test account for this site in .env (SITE_URL, SITE_USERNAME, SITE_PASSWORD).');`
+        ...(run.account
+          ? [
+              `  const account = resolveCredentials(BASE, { account: ${q(run.account)} });`,
+              `  test.skip(!account, ${q(`Needs the "${run.account}" account for this site in .env (SITE_URL, SITE_USERNAME_${accountKey(run.account)}, SITE_PASSWORD_${accountKey(run.account)}).`)});`
+            ]
+          : [
+              `  const account = resolveCredentials(BASE, {});`,
+              `  test.skip(!account, 'Needs the test account for this site in .env (SITE_URL, SITE_USERNAME, SITE_PASSWORD).');`
+            ])
       ]
     : []),
   ...(mutating
@@ -373,6 +475,10 @@ ${run.prompt
 //
 // Checked by this test: ${checksReplayed} check(s) from the run${finalUrl ? ', plus the page it ended on' : ''} (the assertions below).
 ${
+  bugChecks.length
+    ? `// KNOWN BUG(S): this test fails until they are fixed (npm run bugs -- ${siteHost} re-checks them):\n${bugChecks.map(s => `//   - ${(s.input as VerifyInput).check}: measured ${measuredOf(s)}`.slice(0, 220)).join('\n')}\n`
+    : ''
+}${
   notReplayed.length
     ? `// NOT checked by this test (the AI judged these during the run; there is no code to replay them):\n${notReplayed.map(c => `//   - ${c.name}`.replace(/\n/g, ' ').slice(0, 200)).join('\n')}\n`
     : ''
@@ -386,7 +492,7 @@ async function settle(page: Page) {
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {});
 }
 
-test(${q(`${slug} [${run.device.id}]`)}, async ({ page }, testInfo) => {
+test(${q(`${outcome === 'failed' ? 'bug: ' : ''}${slug} [${run.device.id}]`)}, async ({ page }, testInfo) => {
 ${guards.join('\n')}
   await page.goto(${startUrl}, { waitUntil: 'domcontentloaded' });
 ${run.loggedInAtStart ? `  { const r = await siteLogin(page, BASE, account!); expect(r.ok, r.message).toBe(true); }\n  await page.goto(${startUrl}, { waitUntil: 'domcontentloaded' });\n` : ''}  await settle(page);
@@ -406,42 +512,80 @@ async function writeTest(list: Step[]) {
 let replayed = withoutDetours(actions);
 await writeTest(replayed);
 
-// ---- Replay once; keep it only if it passes ------------------------------------------------
+// ---- Replay once; keep it only if it behaves as saved ----------------------------------------
+// A working test must pass. A bug check must fail, and only at its known-bug checks: failing
+// anywhere else means the test itself broke, and passing means the bug didn't happen again.
+type Replay = Awaited<ReturnType<typeof replayOnce>>;
+const otherErrors = (r: Replay) => r.errors.filter(e => !e.includes('BUG:'));
+const asSaved = (r: Replay) =>
+  outcome === 'passed' ? r.status === 'passed' : r.status === 'failed' && r.errors.length > 0 && !otherErrors(r).length;
 if (verify) {
-  console.log('Replaying it once to make sure it passes...');
-  let outcome = await replayOnce(file);
-  if (outcome.status === 'failed' && replayed.length < actions.length) {
-    console.log(`Failed without the detour steps (${outcome.message}); trying again with every step...`);
+  console.log(
+    outcome === 'passed'
+      ? 'Replaying it once to make sure it passes...'
+      : 'Replaying it once to make sure the bug reproduces...'
+  );
+  let result = await replayOnce(file);
+  if (!asSaved(result) && result.status === 'failed' && replayed.length < actions.length) {
+    console.log(`Not as saved without the detour steps (${result.message}); trying again with every step...`);
     replayed = actions;
     await writeTest(replayed);
-    outcome = await replayOnce(file);
+    result = await replayOnce(file);
   }
-  if (outcome.status !== 'passed') {
+  if (!asSaved(result)) {
     if (samePrompt && replace)
       console.error(
         '(The previous test for this prompt was already overwritten; restore it from version control if you need it.)'
       );
     await rm(file, { force: true });
     fail(
-      outcome.status === 'skipped'
-        ? `the test couldn't be checked here because it was skipped (${outcome.message}). Fix that, or save with --no-verify to keep it unchecked.`
-        : `the saved test failed when replayed, so it was deleted: ${outcome.message}`
+      result.status === 'skipped'
+        ? `the test couldn't be checked here because it was skipped (${result.message}). Fix that, or save with --no-verify to keep it unchecked.`
+        : outcome === 'passed'
+          ? `the saved test failed when replayed, so it was deleted: ${result.message}`
+          : result.status === 'passed'
+            ? 'the bug did not happen when replayed (every check passed), so there is nothing to re-check; deleted.'
+            : `the test broke before reaching the bug when replayed, so it was deleted: ${otherErrors(result)[0] ?? result.message}`
     );
   }
-  console.log('Replay passed.');
+  console.log(
+    outcome === 'passed' ? 'Replay passed.' : `Replay reproduced the bug (${result.errors.length} check(s)).`
+  );
 }
 
 const caseFile = file.replace(/\.spec\.ts$/, '.md');
 await writeFile(caseFile, testCase());
 console.log(`Test case: ${caseFile}`);
 
-const entry: Entry = { file, fingerprint, promptKey, runId, prompt: run.prompt, savedAt: new Date().toISOString() };
-await writeFile(INDEX, JSON.stringify([...live.filter(e => e.file !== file), entry], null, 2) + '\n');
+// A --replace that moved the test between passed/ and failed/ leaves the old files behind.
+if (samePrompt && replace && samePrompt.file !== file)
+  for (const old of [samePrompt.file, samePrompt.file.replace(/\.spec\.ts$/, '.md')]) await rm(old, { force: true });
+const entry: Entry = {
+  file,
+  fingerprint,
+  promptKey,
+  runId,
+  prompt: run.prompt,
+  savedAt: new Date().toISOString(),
+  site: siteHost,
+  outcome,
+  ...(run.account ? { account: run.account } : {})
+};
+await writeFile(
+  INDEX,
+  JSON.stringify([...live.filter(e => e.file !== file && e.file !== samePrompt?.file), entry], null, 2) + '\n'
+);
 console.log(
-  `\nSaved: ${file}\nRun it (no AI, no cost): npm run test:generated${verify ? '' : '\n(Not replayed: --no-verify.)'}`
+  `\nSaved: ${file}\n${
+    outcome === 'passed'
+      ? `Run it (no AI, no cost): npx playwright test ${OUT} --project=desktop-chromium`
+      : `Re-check the bug (no AI, no cost): npm run bugs -- ${siteHost}`
+  }${verify ? '' : '\n(Not replayed: --no-verify.)'}`
 );
 
-async function replayOnce(specFile: string): Promise<{ status: 'passed' | 'failed' | 'skipped'; message: string }> {
+async function replayOnce(
+  specFile: string
+): Promise<{ status: 'passed' | 'failed' | 'skipped'; message: string; errors: string[] }> {
   const jsonFile = path.resolve('artifacts', 'prompt-save-verify.json');
   const cli = createRequire(import.meta.url).resolve('@playwright/test/cli');
   const code = await new Promise<number>(resolve => {
@@ -451,7 +595,16 @@ async function replayOnce(specFile: string): Promise<{ status: 'passed' | 'faile
       {
         stdio: ['ignore', 'ignore', 'inherit'],
         // No AI review cost while checking, and the JSON goes to a file, not the console.
-        env: { ...process.env, UI_AI_REVIEW: 'off', PLAYWRIGHT_JSON_OUTPUT_NAME: jsonFile }
+        // KNOWN_FAILURES lets Playwright see failed/ folders, which normal runs skip.
+        // A run that was allowed to change data on its site is replayed the same way (the saved
+        // test itself still needs SITE_ALLOW_SUBMIT=true to change data later).
+        env: {
+          ...process.env,
+          UI_AI_REVIEW: 'off',
+          PLAYWRIGHT_JSON_OUTPUT_NAME: jsonFile,
+          KNOWN_FAILURES: 'true',
+          ...(run.site && run.mutationsAllowed ? { SITE_ALLOW_SUBMIT: 'true' } : {})
+        }
       }
     );
     child.on('exit', c => resolve(c ?? 1));
@@ -462,20 +615,19 @@ async function replayOnce(specFile: string): Promise<{ status: 'passed' | 'faile
     return [...(s.specs ?? []).flatMap((sp: any) => sp.tests ?? []), ...(s.suites ?? []).flatMap(walk)];
   });
   const t = results[0];
-  if (!t) return { status: 'failed', message: `no test result (Playwright exit code ${code})` };
+  if (!t) return { status: 'failed', message: `no test result (Playwright exit code ${code})`, errors: [] };
   if (t.status === 'skipped')
-    return { status: 'skipped', message: t.annotations?.find((a: any) => a.type === 'skip')?.description ?? 'skipped' };
+    return {
+      status: 'skipped',
+      message: t.annotations?.find((a: any) => a.type === 'skip')?.description ?? 'skipped',
+      errors: []
+    };
+  const oneLine = (m: string) => stripVTControlCharacters(m).split('\n').slice(0, 3).join(' ');
+  const errors = ((t.results?.[0]?.errors ?? []) as { message?: string }[]).map(e => oneLine(e.message ?? ''));
   const err = t.results?.[0]?.error?.message as string | undefined;
   return code === 0 && t.status === 'expected'
-    ? { status: 'passed', message: '' }
-    : {
-        status: 'failed',
-        message: (err ?? 'failed')
-          .replace(/\x1b\[[0-9;]*m/g, '')
-          .split('\n')
-          .slice(0, 3)
-          .join(' ')
-      };
+    ? { status: 'passed', message: '', errors }
+    : { status: 'failed', message: oneLine(err ?? errors[0] ?? 'failed'), errors };
 }
 
 /** The saved test as a readable test case: what to do and what should happen, from the run's own steps. */
@@ -513,7 +665,9 @@ function testCase(): string {
         steps.push(`Log in as ${i.role}`);
         break;
       case 'site_login':
-        steps.push("Log in with the site's test account");
+        steps.push(
+          run.account ? `Log in with the site's "${run.account}" account` : "Log in with the site's test account"
+        );
         break;
       case 'wait_for_text':
       case 'verify':
@@ -524,6 +678,9 @@ function testCase(): string {
               : `"${i.text}" is visible${livePattern(i.text) ? ` (${anyNumberNote})` : ''}`;
           steps.push(`Check: ${check}`);
           expected.push(check);
+        } else if (isBugCheck(s)) {
+          steps.push(`Check: ${i.check} (known bug)`);
+          expected.push(`${i.check} (known bug: fails until fixed)`);
         }
         break;
     }
@@ -531,19 +688,33 @@ function testCase(): string {
   if (finalUrl) expected.push(`The page ends on \`${new URL(finalUrl).pathname}\``);
   const md = (t: string) => t.replace(/\s+/g, ' ').trim();
   return [
-    `# ${title}`,
+    `# ${outcome === 'failed' ? 'Bug: ' : ''}${title}`,
     '',
+    `- **Status:** ${outcome === 'passed' ? 'working test (should always pass)' : `known bug: fails until fixed (re-check with \`npm run bugs -- ${siteHost}\`)`}`,
     `- **Site:** ${run.site ?? 'SkillPassport'}${run.startPath ? ` (starts at \`${run.startPath}\`)` : ''}`,
     `- **Device:** ${run.device.label}`,
-    `- **Starts logged in:** ${run.loggedInAtStart ? 'yes, with the site test account' : 'no'}`,
+    `- **Starts logged in:** ${run.loggedInAtStart ? `yes, with the site ${run.account ? `"${run.account}" account` : 'test account'}` : 'no'}`,
+    ...(run.account && !run.loggedInAtStart && needsAccount ? [`- **Account:** "${run.account}"`] : []),
     `- **Changes data:** ${mutating ? 'yes (skipped unless data changes are allowed)' : 'no'}`,
-    `- **Automated test:** [${path.basename(file)}](${path.basename(file)}) (\`npm run test:generated\`)`,
+    `- **Automated test:** [${path.basename(file)}](${path.basename(file)})`,
     `- **Source run:** ${runId} (${path.join(RUNS_DIR, runId, 'report.html').replace(/\\/g, '/')}), saved ${new Date().toISOString().slice(0, 10)}`,
     '',
     '## Objective',
     '',
     ...run.prompt.split('\n').map(l => `> ${l}`),
     '',
+    ...(bugChecks.length
+      ? [
+          '## Bug',
+          '',
+          `Found by run ${runId} on ${new Date().toISOString().slice(0, 10)}:`,
+          '',
+          ...bugChecks.map(
+            s => `- **Expected:** ${md((s.input as VerifyInput).check)}  \n  **Measured:** ${md(measuredOf(s))}`
+          ),
+          ''
+        ]
+      : []),
     '## Steps',
     '',
     ...steps.map((t, n) => `${n + 1}. ${md(t)}`),
@@ -558,7 +729,7 @@ function testCase(): string {
           '',
           'The AI judged these during the run, but there is no code to replay them. Check them by hand, or reword the prompt as "check that ..." so they are measured.',
           '',
-          ...notReplayed.map(c => `- ${md(c.name)}`),
+          ...notReplayed.map(c => `- ${md(c.name)}${c.passed ? '' : ' (the AI judged this as failed)'}`),
           ''
         ]
       : [])

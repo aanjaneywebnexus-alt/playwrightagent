@@ -6,12 +6,12 @@
 //
 // Checked by this test: 2 check(s) from the run, plus the page it ended on (the assertions below).
 import { test, expect, type Page } from '@playwright/test';
-import { locatorFor, single } from '../../src/replay.js';
-import { runVerify } from '../../src/prompt/verify.js';
-import { resolveDevices } from '../../src/devices.js';
-import { login } from '../../src/login.js';
-import { credentialsFor } from '../../src/roles.js';
-import { authAllowed } from '../../src/config.js';
+import { locatorFor, single } from '../../../../src/replay.js';
+import { runVerify } from '../../../../src/prompt/verify.js';
+import { resolveDevices } from '../../../../src/devices.js';
+import { login } from '../../../../src/login.js';
+import { credentialsFor } from '../../../../src/roles.js';
+import { authAllowed } from '../../../../src/config.js';
 
 const BASE = (process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'https://skillpassport.hireacoder.in').replace(
   /\/$/,

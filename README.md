@@ -54,6 +54,21 @@ npm run test:assessment
 npm run report
 ```
 
+### Nosotros mixed mutation workflows
+
+For the authorized Nosotros test environment configured by `SITE_*` credentials, run
+`npm run test:workflows` (or `npm run test:workflows:headed` to watch). This suite intentionally
+contains a smaller set of distinct journeys instead of repeating a few templates to reach an
+arbitrary count. It covers quote, page, moderation-word, book-group, rubric,
+audio-upload, and image-upload workflows; student and teacher account disable/restore; and activity
+draft creation, permission checks, and cleanup. The teacher workflow also verifies that a newly
+created student can access their class. Created content and activity records are deleted, and account
+status is restored after each case. This suite is for the test site, not production.
+
+For browser-level role-boundary checks, `npm run test:student-routes` confirms a student cannot
+open the teacher dashboard or SuperAdmin User Management by direct URL. API authorization checks
+are maintained separately in the Nosotros API suites.
+
 Or `npm run test:journeys` to run all four (it **will fail** when a still-unmapped site control is reached). For UI interaction visibility:
 
 ```powershell
@@ -117,6 +132,17 @@ npm run site -- "test the dashboard and profile page"
 ```
 
 It logs in with code first, so the AI never sees the password, and any place the password shows up in page text, reports or logs is replaced by `********`. It handles forms that ask for the email first and the password on a second step. If the login works, the planner also looks at the first page after login and plans cases for the logged-in area. Each case starts with a fresh login, except cases about public pages or the login form itself. If an unusual login form defeats the automatic login, the agent can still log in by filling `{{USERNAME}}` and `{{PASSWORD}}` placeholders that code swaps for the real values. `.env` credentials are only used on the site named in `SITE_URL`. Command-line ones are used on the URL you give. `--no-login` ignores the account. Use a dedicated test account: the tests stay away from account settings and plan at most one wrong-password attempt, but logging in itself still happens on the real site. Prefer `.env` to `--site-pass`, because commands are saved in your shell history.
+
+**More than one account on a site** (e.g. an admin next to a normal user): give each extra account a name in `.env` and pick it with `--account`:
+
+```powershell
+#   SITE_USERNAME_SUPERADMIN=admin@myapp.com
+#   SITE_PASSWORD_SUPERADMIN=...
+#   SITE_LOGIN_PATH_SUPERADMIN=/admin/login   (optional: else SITE_LOGIN_PATH)
+npm run site -- https://myapp.com --account superadmin "test the admin area"
+```
+
+Without `--account` the default `SITE_USERNAME` account is used, as before. Tests saved from an `--account` run log in with that same account when replayed (their `.md` and `tests/generated/index.json` name it), so tests for different accounts on one site live side by side. Every password in `.env` (all site accounts and SkillPassport roles) is replaced by `********` in what the AI sees, its reports and saved tests, so an admin page that shows another user's password doesn't leak it. Screenshots are images and can't be scrubbed.
 
 Reports are saved to `artifacts/site-runs/<suite-id>/index.html`: your prompt, the improved objective, every case with its steps, checks and evidence, and a link to each case's full run report (steps, screenshots, console errors, failed requests). `artifacts/site-runs/index.html` lists every suite.
 
@@ -220,25 +246,54 @@ Each run writes `artifacts/prompt-runs/<run-id>/report.html` (plus `report.md`, 
 
 Safety: Claude logs in by **role name** only (passwords stay in `.env`); it cannot leave the site; clicks must match exactly one element (no positional picks); data-changing clicks (submit/approve/apply/upload/...) and uploads are refused unless `ENABLE_MUTATIONS` + `HOSTED_TEST_ENV_APPROVED` allow them. Optional: `CLAUDE_MODEL` (default `claude-opus-5-5`), `CLAUDE_EFFORT` (default `medium`), `PROMPT_MAX_STEPS` (default 40).
 
-### Save a passed prompt run as a reusable test
+### Saved tests: one folder per site, passed and failed
 
-A passed AI run is saved as a normal Playwright test, so you can re-run it for free, without the AI, as often as you like. `npm run prompt` and `npm run site` do this automatically after every passed run (each `site` test case is named after its title). Add `--no-save` to a run, or set `AUTO_SAVE_TESTS=false` in `.env`, to turn that off. Automatic saving follows every rule below, so it never replaces a test already saved for the same prompt. Use `prompt:save -- <run> --replace` for that. You can also save a run by hand:
+Every AI run that passed or failed is saved as a normal Playwright test, so you can re-run it for free, without the AI, as often as you like. `npm run prompt` and `npm run site` do this automatically (each `site` test case is named after its title). Add `--no-save` to a run, or set `AUTO_SAVE_TESTS=false` in `.env`, to turn that off.
+
+```
+tests/generated/
+  dev.nosotrosonline.com/
+    passed/   working tests: they should always pass
+    failed/   bug checks: they fail while the bug is there and pass once it's fixed
+  skillpassport.hireacoder.in/
+    passed/ ...
+  index.json  every saved test, to stop duplicates
+```
+
+Each test is a `<name>.spec.ts` with a `<name>.md` next to it: the same test written out as a test case (status, objective, steps, expected results, source run) for people to read. A bug check's `.md` also has a **Bug** section: what was expected and what was measured.
+
+```powershell
+npx playwright test tests/generated --project=desktop-chromium                               # every site's working tests
+npx playwright test tests/generated/dev.nosotrosonline.com --project=desktop-chromium        # one site's working tests
+npm run bugs                                     # re-check every site's bug checks: still broken or FIXED
+npm run bugs -- dev.nosotrosonline.com           # one site's bug checks
+npm run bugs -- dev.nosotrosonline.com --promote # move fixed ones into passed/
+```
+
+Normal runs leave the `failed/` folders out (`KNOWN_FAILURES=true` includes them; `npm run bugs` sets it), so known bugs don't make everyday runs red.
+
+**Failures are highlighted on a screenshot** (`src/highlight.ts`). A red banner says what failed, and boxes with labels show where: the area a check searched (orange), text that shouldn't be there, the items a count found (numbered), the items missing a value, or every element that matched when a click expected exactly one. Recent console errors are added to the banner. Nothing is changed on the site; the boxes are drawn only for the screenshot.
+- AI runs: the screenshot appears in the report next to the failed check (`*-FAIL-*.jpg` in the run folder).
+- Saved tests: attached to the Playwright report (`npm run report`). This project command selects an available local port automatically to avoid collisions with another report server. You can open a specific report with `npm run report -- playwright-report`.
+- `npm run bugs`: copied to `artifacts/bugs/<site>/` and listed next to each bug that's still broken.
+
+You can also save a run by hand:
 
 ```powershell
 npm run prompt:save -- latest                                   # the most recent prompt run
 npm run prompt:save -- PROMPT-20261028101500-desktop-abcde --name candidate-find-jobs
 npm run prompt:save -- latest --replace                         # swap the saved test for the same prompt
-npm run test:generated                                          # run every saved test (no AI, no cost)
 ```
 
-The test is written to `tests/generated/<name>.spec.ts`, with `<name>.md` next to it: the same test written out as a test case (objective, steps, expected results, source run) for people to read. It repeats the run's successful actions and finds elements exactly the way the agent did (`src/replay.ts`). Every "text is visible" check the agent made becomes an assertion, plus a check of the page the run ended on. Detours the agent took on its way (pages and clicks it went through before navigating straight to the right page) are left out; if the test then fails, it is saved with every step instead. Numbers that come from live data are loosened, unless the prompt asks for that exact number, so adding a record doesn't break the test. A `count` check ("2 job cards") is replayed as "at least 1". Expected text with a number in it ("2 jobs found") matches any number. Logins use the accounts in `.env` when the test runs, so passwords are never written into the file. Tests that change data are skipped unless data changes are allowed (`mutationAllowed()` for SkillPassport, `SITE_ALLOW_SUBMIT=true` for other sites).
+A saved test repeats the run's actions and finds elements exactly the way the agent did (`src/replay.ts`). Every "text is visible" check and passed `verify` check becomes an assertion, plus, for a working test, a check of the page the run ended on. In a bug check, each `verify` check that code measured as failed is replayed expecting the result the AI asked for. Detours the agent took on its way (pages and clicks it went through before navigating straight to the right page) are left out; if the test then misbehaves, it is saved with every step instead. In working tests, numbers that come from live data are loosened, unless the prompt asks for that exact number, so adding a record doesn't break the test: a `count` check ("2 job cards") is replayed as "at least 1", and expected text with a number in it ("2 jobs found") matches any number. Logins use the accounts in `.env` when the test runs, so passwords are never written into the file. Tests that change data are skipped unless data changes are allowed (`mutationAllowed()` for SkillPassport, `SITE_ALLOW_SUBMIT=true` for other sites).
 
-To keep `tests/generated/` free of duplicates and bad tests, `prompt:save` refuses:
-- runs that didn't pass, bug hunts, and runs that load test or upload files
-- runs with no check a test can replay: no passed `verify` and no confirmed visible text (ending on the right page alone isn't enough). Checks the AI only judged by eye are listed in both files as not checked by the test
+To keep the folders free of duplicates and bad tests, `prompt:save` refuses:
+- blocked, incomplete and unverified runs, bug hunts, and runs that load test or upload files
+- runs with no check a test can replay: no `verify` and no confirmed visible text (ending on the right page alone isn't enough). Checks the AI only judged by eye are listed in both files as not checked by the test
+- a failed run whose failure no code measured (only the AI's judgment, such as console errors, or a step it couldn't do)
 - a run identical to a test already saved, tracked by fingerprint in `tests/generated/index.json`
 - a second test for the same prompt, site and device, unless `--replace`
-- a test that fails when replayed once straight after saving; it's deleted again. `--no-verify` skips the replay, e.g. for a test that's skipped here.
+- a test that doesn't behave as saved when replayed once straight after saving: a working test must pass, and a bug check must fail at its known-bug checks only (failing elsewhere means the test broke; passing means the bug didn't happen again). It's deleted again. `--no-verify` skips the replay.
 
 ### Bug hunt mode
 

@@ -1,0 +1,95 @@
+{
+ "GET /admin-dashboard/overview": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /admin-dashboard/filters": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /admin-dashboard/account-expiry": {
+  "da": 500,
+  "admin": 200
+ },
+ "GET /organizations/districts": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /organizations/districts/:org": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /users": {
+  "da": 403,
+  "admin": 200,
+  "count": 0
+ },
+ "GET /users/:tid": {
+  "da": 404,
+  "admin": 200
+ },
+ "GET /users/:sid": {
+  "da": 404,
+  "admin": 200
+ },
+ "GET /users/:tid/classes": {
+  "da": 404,
+  "admin": 200
+ },
+ "GET /users/:sid/classes": {
+  "da": 404,
+  "admin": 200
+ },
+ "GET /users/teacher/:tid/students": {
+  "da": 404,
+  "admin": 200
+ },
+ "GET /classes/:class/gradebook/init": {
+  "da": 403,
+  "admin": 403
+ },
+ "GET /classes/:class/feature-permissions": {
+  "da": 403,
+  "admin": 403
+ },
+ "GET /classes/:class/teachers": {
+  "da": 403,
+  "admin": 403
+ },
+ "GET /activities/assigned/teacher": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /activities/assigned/student": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /notifications": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /feedback": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /book-settings": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /books/32": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /standards/catalog": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /login-announcements": {
+  "da": 200,
+  "admin": 200
+ },
+ "GET /organizations/districts/:other": {
+  "da": 200,
+  "admin": 200
+ }
+}

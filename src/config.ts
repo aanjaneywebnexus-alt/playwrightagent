@@ -30,6 +30,19 @@ export function mutationAllowed(): boolean {
   );
 }
 
+export function e2eMutationReason(target = process.env.WORKFLOW_BASE_URL || baseURL): string | null {
+  if (process.env.HOSTED_TEST_ENV_APPROVED !== 'true') {
+    return 'Set HOSTED_TEST_ENV_APPROVED=true for an authorized test environment.';
+  }
+  if (process.env.ENABLE_MUTATIONS !== 'true') {
+    return 'Set ENABLE_MUTATIONS=true to permit data-changing tests.';
+  }
+  if (process.env.RUN_E2E !== 'true') {
+    return 'Set RUN_E2E=true to enable recorded end-to-end journeys.';
+  }
+  return productionGuard(target, 'Data-changing journeys');
+}
+
 // Production guard: the .env flags alone (ENABLE_MUTATIONS, RUN_E2E, LOAD_TEST_APPROVED) are not
 // enough to change data on, or load test, the live site. That also needs PRODUCTION_CONFIRM set to
 // the live hostname, e.g. PRODUCTION_CONFIRM=skillpassport.hireacoder.in, in .env or for one run.

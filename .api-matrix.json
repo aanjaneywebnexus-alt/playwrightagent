@@ -1,0 +1,240 @@
+{
+ "GET /admin-dashboard/overview": {
+  "none": 401,
+  "student": 400,
+  "teacher2": 400,
+  "teacher": 400,
+  "admin": 200
+ },
+ "GET /admin-dashboard/filters": {
+  "none": 401,
+  "student": 400,
+  "teacher2": 400,
+  "teacher": 400,
+  "admin": 200
+ },
+ "GET /admin-dashboard/account-expiry": {
+  "none": 401,
+  "student": 400,
+  "teacher2": 400,
+  "teacher": 400,
+  "admin": 200
+ },
+ "GET /organizations/districts": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /organizations/districts/ea29cf5e-7cfb-5892-890c-8bdc04962a7e": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /users": {
+  "none": 401,
+  "student": 403,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /users/a27b54ba-5edb-58b2-bb83-5efb2432fd67": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /users/df424abd-cf0d-582e-911c-f3295eef8af6": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /avatars": {
+  "none": 401,
+  "student": 400,
+  "teacher2": 400,
+  "teacher": 400,
+  "admin": 400
+ },
+ "GET /feedback": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /how-to-videos/requests": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /inappropriate/prohibited-words/common": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /super-admin-control-panel/users/df424abd-cf0d-582e-911c-f3295eef8af6/permissions": {
+  "none": 401,
+  "student": 403,
+  "teacher2": 403,
+  "teacher": 403,
+  "admin": 404
+ },
+ "GET /users/a27b54ba-5edb-58b2-bb83-5efb2432fd67/classes": {
+  "none": 401,
+  "student": 403,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /users/df424abd-cf0d-582e-911c-f3295eef8af6/classes": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /users/teacher/a27b54ba-5edb-58b2-bb83-5efb2432fd67/students": {
+  "none": 401,
+  "student": 403,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /classes/047a8537-9d23-58ae-9e0e-6ab2002b3e02/gradebook/init": {
+  "none": 401,
+  "student": 403,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 403
+ },
+ "GET /classes/047a8537-9d23-58ae-9e0e-6ab2002b3e02/gradebook/averages": {
+  "none": 401,
+  "student": 403,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 403
+ },
+ "GET /classes/047a8537-9d23-58ae-9e0e-6ab2002b3e02/gradebook/columns": {
+  "none": 401,
+  "student": 403,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 403
+ },
+ "GET /classes/047a8537-9d23-58ae-9e0e-6ab2002b3e02/feature-permissions": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 403
+ },
+ "GET /classes/047a8537-9d23-58ae-9e0e-6ab2002b3e02/teachers": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 403
+ },
+ "GET /activities/assigned/teacher": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /activities/assigned/student": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /notifications": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /chat/unread-counts": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /chat/policy": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 403,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /reminders/student": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 403,
+  "teacher": 403,
+  "admin": 403
+ },
+ "GET /student-activity/class/047a8537-9d23-58ae-9e0e-6ab2002b3e02": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /instruction/by-class/047a8537-9d23-58ae-9e0e-6ab2002b3e02": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /bookmarks/getByClass/047a8537-9d23-58ae-9e0e-6ab2002b3e02": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /book-settings": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /books/32": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /standards/catalog": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ },
+ "GET /login-announcements": {
+  "none": 401,
+  "student": 200,
+  "teacher2": 200,
+  "teacher": 200,
+  "admin": 200
+ }
+}

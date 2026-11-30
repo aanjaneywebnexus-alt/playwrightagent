@@ -7,7 +7,7 @@ import { runPromptTest } from '../prompt/agent.js';
 import { resolveDevices } from '../devices.js';
 import { exploreSite, exploreRoles, planTests, casePrompt, type RoleView } from '../site/plan.js';
 import { writeSuiteReport, SUITES_DIR, type CaseResult, type Suite } from '../site/report.js';
-import { resolveCredentials, type SiteCredentials } from '../site/login.js';
+import { accountKey, hasAccount, resolveCredentials, type SiteCredentials } from '../site/login.js';
 import { authAllowed } from '../config.js';
 import { credentialsFor, roles, type Role } from '../roles.js';
 import { formatCost } from '../prompt/models.js';
@@ -32,6 +32,8 @@ import { autoSave, autoSaveOn } from './auto-save.js';
 //   --site-user NAME --site-pass SECRET [--login-path /login]
 //   or in .env: SITE_URL, SITE_USERNAME, SITE_PASSWORD, SITE_LOGIN_PATH (used only on SITE_URL's site;
 //   with SITE_URL set, the URL argument can be left out). --no-login ignores the account.
+//   --account NAME uses another account for the same site: SITE_USERNAME_NAME / SITE_PASSWORD_NAME
+//   in .env (e.g. --account superadmin). Tests saved from the run log in with that account too.
 // SkillPassport (the configured BASE_URL, or just the word "skillpassport"):
 //   npm run site:skillpassport -- "test UI"
 //   It logs in as every role with an account in .env, plans cases across the roles, and runs
@@ -58,7 +60,12 @@ const e2ePages = Number(process.env.SITE_E2E_PAGES || 8);
 let deviceSpec = env('device') || 'desktop';
 // npm turns --no-login into npm_config_login=false.
 const noLogin = npmOff('login', args);
-const cliAccount = { user: env('site_user'), pass: env('site_pass'), loginPath: env('login_path') };
+const cliAccount = {
+  user: env('site_user'),
+  pass: env('site_pass'),
+  loginPath: env('login_path'),
+  account: env('account')
+};
 let roleSpec = env('roles');
 const files: string[] = [];
 const words: string[] = [];
@@ -82,6 +89,10 @@ for (let i = 0; i < args.length; i++) {
     cliAccount.loginPath = args[++i];
     continue;
   }
+  if (a === '--account') {
+    cliAccount.account = args[++i];
+    continue;
+  }
   if (a === '--cases') {
     maxCases = Number(args[++i]);
     continue;
@@ -101,6 +112,20 @@ if (env('file') && existsSync(env('file')!)) files.push(env('file')!);
 roleSpec = recoverFlag(roleSpec, 'roles', words, looksLike.roles);
 deviceSpec = recoverFlag(deviceSpec, 'device', words, looksLike.device) ?? 'desktop';
 if (env('cases') === 'true') maxCases = Number(recoverFlag('true', 'cases', words, looksLike.number));
+cliAccount.account = recoverFlag(cliAccount.account, 'account', words, hasAccount);
+if (cliAccount.account !== undefined) {
+  if (cliAccount.user || cliAccount.pass) {
+    console.error('Use either --account or --site-user/--site-pass, not both.');
+    process.exit(2);
+  }
+  if (!hasAccount(cliAccount.account)) {
+    const k = accountKey(cliAccount.account) || 'NAME';
+    console.error(
+      `No account "${cliAccount.account}" in .env. Add SITE_USERNAME_${k} and SITE_PASSWORD_${k} (and SITE_LOGIN_PATH_${k} if it logs in on another page).`
+    );
+    process.exit(2);
+  }
+}
 
 // The first argument that looks like a URL or domain (or the word "skillpassport") is the site,
 // else SITE_URL from .env; the rest is the prompt.
@@ -153,6 +178,15 @@ try {
   account = noLogin || isSkillPassport ? undefined : resolveCredentials(url, cliAccount);
 } catch (e) {
   console.error((e as Error).message);
+  process.exit(2);
+}
+// A named account was asked for: don't quietly carry on logged out.
+if (cliAccount.account && !account && !noLogin) {
+  console.error(
+    isSkillPassport
+      ? '--account is for other sites; SkillPassport uses its role accounts (--roles).'
+      : `The "${cliAccount.account}" account in .env belongs to another site (SITE_URL_${accountKey(cliAccount.account)} or SITE_URL), not ${url}.`
+  );
   process.exit(2);
 }
 const promptParts: string[] = [];

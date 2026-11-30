@@ -1,5 +1,6 @@
 # Open Find Jobs and check the Job Type filter shows only matching jobs
 
+- **Status:** working test (should always pass)
 - **Site:** SkillPassport
 - **Device:** Desktop (1920x1080)
 - **Starts logged in:** no

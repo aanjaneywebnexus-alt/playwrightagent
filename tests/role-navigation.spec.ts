@@ -22,11 +22,11 @@ const candidateNav = [
 ];
 
 for (const role of Object.keys(roles) as Role[]) {
-  test(`${role}: map visible navigation and safely visit routes`, async ({ page }) => {
+  test(`${role}: map visible navigation and safely visit routes`, async ({ page }, testInfo) => {
     test.skip(!authAllowed(), 'Set ENABLE_AUTH_TESTS=true and HOSTED_TEST_ENV_APPROVED=true');
     const creds = credentialsFor(role);
     test.skip(!creds, `No ${role} test account configured`);
-    await login(page, creds!.email, creds!.password);
+    await login(page, creds!.email, creds!.password, testInfo);
     await expect(page).not.toHaveURL(/\/login(?:[/?#]|$)/, { timeout: 30000 });
     const origin = new URL(baseURL).origin;
     const discovered = await page.locator('a[href]').evaluateAll(els =>

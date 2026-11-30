@@ -4,7 +4,7 @@ import { discoverCandidateLabel, discoverTestJob } from '../src/test-data/discov
 import { approved, Journey } from '../src/e2e/recorded-engine.js';
 import { documentJourney, mediaJourney, recruitmentJourney, assessmentJourney } from '../src/e2e/journeys.js';
 import { watching } from '../src/watch.js';
-import { productionGuard } from '../src/config.js';
+import { e2eMutationReason } from '../src/config.js';
 
 type JourneyRunner = typeof documentJourney;
 
@@ -18,16 +18,7 @@ async function runJourney(
   // Watch mode deliberately slows every action, so give it far more time.
   test.setTimeout(watching ? 1_200_000 : 180_000);
   test.skip(testInfo.project.name !== 'desktop-chromium', 'Mutating E2E journeys run only in the desktop project.');
-  test.skip(
-    process.env.HOSTED_TEST_ENV_APPROVED !== 'true' ||
-      process.env.ENABLE_MUTATIONS !== 'true' ||
-      process.env.RUN_E2E !== 'true',
-    'Set HOSTED_TEST_ENV_APPROVED, ENABLE_MUTATIONS, and RUN_E2E to true for an authorized test environment.'
-  );
-  const guard = productionGuard(
-    process.env.WORKFLOW_BASE_URL || process.env.BASE_URL || 'https://skillpassport.hireacoder.in',
-    'Data-changing journeys'
-  );
+  const guard = e2eMutationReason();
   test.skip(!!guard, guard ?? '');
 
   approved();
@@ -87,8 +78,7 @@ test.describe('SkillPassport recorded end-to-end workflows', () => {
     await runJourney(browser, testInfo, recruitmentJourney, true, true);
   });
 
-  test('Assessment review: Candidate assessment workflow', async ({ browser }, testInfo) => {
-    test.skip(true, 'Candidate assessment submission controls are not mapped.');
+  test('Assessment review: Candidate → Admin → Reviewer → Admin → Candidate', async ({ browser }, testInfo) => {
     await runJourney(browser, testInfo, assessmentJourney, false);
   });
 });

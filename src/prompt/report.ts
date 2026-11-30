@@ -51,6 +51,7 @@ th{background:#f6f8fa}.ok{color:#1a7f37;font-weight:600}.bad{color:#cf222e;font-
 .shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
 .shots figure{margin:0}.shots img{width:100%;border:1px solid #d0d7de}.shots figcaption{font-size:12px;color:#57606a}
 code{font-size:12px}.muted{color:#57606a;font-size:12px}
+.failshot{max-width:420px;margin-top:6px;border:2px solid #d1242f;border-radius:4px}
 </style>`;
 
 export async function writeHtmlReport(r: PromptRunResult) {
@@ -58,7 +59,11 @@ export async function writeHtmlReport(r: PromptRunResult) {
     ? `<table><tr><th>Result</th><th>How</th><th>Check</th><th>Evidence</th></tr>${r.checks
         .map(c => {
           const m = sourceMark(c.source);
-          return `<tr><td class="${c.passed ? 'ok' : 'bad'}">${c.passed ? 'PASS' : 'FAIL'}</td><td title="${esc(m.label)}">${m.icon} <span class="muted">${esc(m.label)}</span></td><td>${esc(c.name)}</td><td>${esc(c.evidence)}</td></tr>`;
+          // A failed check's highlighted screenshot sits right under its evidence.
+          const shot = c.screenshot
+            ? `<br><a href="${esc(c.screenshot)}" target="_blank"><img class="failshot" src="${esc(c.screenshot)}" loading="lazy" alt="Failure highlighted"></a>`
+            : '';
+          return `<tr><td class="${c.passed ? 'ok' : 'bad'}">${c.passed ? 'PASS' : 'FAIL'}</td><td title="${esc(m.label)}">${m.icon} <span class="muted">${esc(m.label)}</span></td><td>${esc(c.name)}</td><td>${esc(c.evidence)}${shot}</td></tr>`;
         })
         .join('')}</table>
 <p class="muted">✅ measured on the live page by code · 👁 AI judged from a screenshot · 💬 AI judged from the page. Only ✅ checks can make a run PASSED; a "passed" verdict without them, or with a failed one, is UNVERIFIED.</p>`

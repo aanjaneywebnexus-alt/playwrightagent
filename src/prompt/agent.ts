@@ -12,10 +12,11 @@ import { login } from '../login.js';
 import { credentialsFor, roles, type Role } from '../roles.js';
 import { findUiIssues } from '../ui-audit.js';
 import { findA11yIssues } from '../a11y.js';
-import { locatorFor, single, MUTATING, ToolError } from '../replay.js';
-import { redact, siteLogin, type SiteCredentials } from '../site/login.js';
+import { containersFor, locatorFor, single, MUTATING, ToolError } from '../replay.js';
+import { highlightShot, type Highlight } from '../highlight.js';
+import { redact, redactDeep, siteLogin, type SiteCredentials } from '../site/login.js';
 import { costOf, fallbackParams, formatCost, type TokenUsage } from './models.js';
-import { runVerify, VERIFY_KINDS, type VerifyInput } from './verify.js';
+import { failureHighlight, runVerify, VERIFY_KINDS, type VerifyInput } from './verify.js';
 import { groupFailures, issueLine, recheckIssues, type RequestFailure, type RequestIssue } from './requests.js';
 
 // ======================================================
@@ -96,7 +97,14 @@ const VERIFY_ROLES = [
  * the code's, not the model's); "visual": the model's judgment from a screenshot; "judgment": the
  * model's reading of the page. Runs saved before verify existed have no source.
  */
-export type Check = { name: string; passed: boolean; evidence: string; source?: 'code' | 'visual' | 'judgment' };
+export type Check = {
+  name: string;
+  passed: boolean;
+  evidence: string;
+  source?: 'code' | 'visual' | 'judgment';
+  /** A failed check's screenshot with the failure highlighted (file name in the run folder). */
+  screenshot?: string;
+};
 export type RunStatus = 'passed' | 'failed' | 'blocked' | 'incomplete' | 'unverified';
 export type PromptRunResult = {
   runId: string;
@@ -121,6 +129,8 @@ export type PromptRunResult = {
   startPath?: string;
   /** The run was logged in with a site test account before the agent took over. */
   loggedInAtStart?: boolean;
+  /** The named .env account the run used (--account NAME); unset for the site's default account. */
+  account?: string;
   suite?: string;
   jira?: { key: string; url: string; action: 'created' | 'commented'; at: string };
   /** Failed requests grouped and explained (src/prompt/requests.ts). Reported next to the verdict, never part of it. */
@@ -149,7 +159,7 @@ ${
 }
 - Take a screenshot at each meaningful checkpoint, and for anything that looks broken, as evidence for the report. Use look=false for evidence: verify results from the snapshot and visible text instead. Use look=true only when you must see the page. When a test is about the UI, look at each screenshot for visual defects that measuring can't catch (misalignment, broken layout, placeholder text like "undefined" or lorem ipsum, visible errors, empty sections) and use hover to check hover menus and tooltips.
 - You are on the device named in the context. On phones and tablets the navigation is often behind a menu button; open it rather than concluding a link is missing. When testing on a device or checking responsiveness, run check_layout on each important page and treat sideways scrolling or off-screen content as defects; small tap targets and tiny text are lesser findings you should report. check_layout also finds overlapping elements, covered buttons and text spilling out of controls; treat those as defects whenever a test is about the UI or layout.
-- Check every expected result with the verify tool, right after the action that should cause it (you can call it in the same reply as the action). The code measures it on the live page and records pass or fail; a check you only describe in finish is not proof. A click succeeding is not proof the feature works either. Use kinds that prove the behaviour: for a filter or search, all_contain (every result item contains the value) plus count; for navigation, url_contains and text_visible; for "no error", text_absent. verify waits a few seconds for the page, so don't add waits before it. If a verify fails, look (snapshot) before deciding whether the app or your check was wrong; verifying the same check name again replaces its result. Also check get_page_errors when judging a page.
+- Check every expected result with the verify tool, right after the action that should cause it (you can call it in the same reply as the action). The code measures it on the live page and records pass or fail; a check you only describe in finish is not proof. A click succeeding is not proof the feature works either. Use kinds that prove the behaviour: for a filter or search, all_contain (every result item contains the value) plus count; for navigation, url_contains and text_visible; for "no error", text_absent. verify waits a few seconds for the page, so don't add waits before it. If a verify fails, look (snapshot) before deciding whether the app or your check was wrong; verifying the same check name again replaces its result. Console errors and failed requests are collected by code for the whole run and listed in the report next to your verdict: don't make them a check, don't call get_page_errors, and don't fail the test because of them, unless the test itself is about errors or requests.
 - count and all_contain need the items to have a role in the snapshot (article, listitem, row...). If the items have no role, verify their text with text_visible instead, and mention the unlabeled items as a finding.
 - If the page can't do what the test needs, or a tool is blocked by safety settings, stop and call finish with status "blocked" and say exactly what was missing. Do not invent results.
 
@@ -590,6 +600,51 @@ export class BrowserSession {
     return { file, buf };
   }
 
+  /**
+   * The image the model looks at: the visible area only, in CSS pixels (not 3x on phones), and no
+   * more than 1280 px wide. Image tokens grow with pixels, and every image is re-read each turn.
+   */
+  async lookImage(): Promise<{ buf: Buffer; width: number }> {
+    const vp =
+      this.page.viewportSize() ?? (await this.page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
+    const scale = Math.min(1, 1280 / vp.width);
+    if (scale < 1 && this.device.browser === 'chromium') {
+      try {
+        const cdp = await this.context.newCDPSession(this.page);
+        const at = await this.page.evaluate(() => ({ x: scrollX, y: scrollY }));
+        const { data } = await cdp.send('Page.captureScreenshot', {
+          format: 'jpeg',
+          quality: 60,
+          clip: { x: at.x, y: at.y, width: vp.width, height: vp.height, scale }
+        });
+        await cdp.detach().catch(() => {});
+        return { buf: Buffer.from(data, 'base64'), width: Math.round(vp.width * scale) };
+      } catch {
+        /* fall back to a plain viewport screenshot below */
+      }
+    }
+    const buf = await this.page.screenshot({
+      type: 'jpeg',
+      quality: 60,
+      scale: 'css',
+      animations: 'disabled',
+      caret: 'hide',
+      timeout: 8_000
+    });
+    return { buf, width: vp.width };
+  }
+
+  /** A failure screenshot with what went wrong drawn on it (src/highlight.ts); its file name, or undefined. */
+  async failureShot(label: string, h: Highlight): Promise<string | undefined> {
+    this.shotCount++;
+    const file = `${this.outputDir}/${String(this.shotCount).padStart(2, '0')}-FAIL-${label.replace(/[^\w-]+/g, '-').slice(0, 50)}.jpg`;
+    const recent = this.consoleErrors.slice(-2).map(e => `Console: ${e.slice(0, 140)}`);
+    if (!(await highlightShot(this.page, { ...h, banner: [...h.banner, ...recent] }, { path: file, type: 'jpeg' })))
+      return undefined;
+    this.screenshots.push(file);
+    return path.basename(file);
+  }
+
   async close() {
     await this.browser?.close().catch(() => {});
   }
@@ -649,6 +704,33 @@ function sameSite(url: string, base: string) {
   }
 }
 
+/**
+ * single() for the agent's tools: when no element or several match, take a failure screenshot
+ * with every match boxed and numbered (and the "within" area searched), then fail as before.
+ */
+async function singleOrShow(
+  s: BrowserSession,
+  locator: ReturnType<Page['locator']>,
+  what: string,
+  within?: string | null
+): Promise<ReturnType<Page['locator']>> {
+  try {
+    return await single(locator, what, within);
+  } catch (e) {
+    if (!(e instanceof ToolError)) throw e;
+    const file = await s.failureShot(what, {
+      banner: [`✖ ${e.message.split(/\.\s/)[0]}`],
+      marks: [
+        ...(within
+          ? [{ locator: containersFor(s.page, within), label: 'searched here', color: 'orange' as const }]
+          : []),
+        { locator, label: what }
+      ]
+    });
+    throw new ToolError(`${e.message}${file ? ` (highlighted screenshot: ${file})` : ''}`);
+  }
+}
+
 export async function runTool(
   s: BrowserSession,
   name: string,
@@ -702,9 +784,11 @@ export async function runTool(
           `Refused: "${input.name}" looks like a data-changing action and ENABLE_MUTATIONS is off. Report as blocked if the test needs it.`
         );
       }
-      const el = await single(
+      const el = await singleOrShow(
+        s,
         locatorFor(page, input.role, input.name, input.exact, input.within),
-        `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`
+        `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`,
+        input.within
       );
       const before = page.url();
       await el.click();
@@ -728,21 +812,27 @@ export async function runTool(
             : 'Refused: use the login tool instead of typing passwords.'
         );
       }
-      const el = await single(page.getByRole(input.role, { name: input.name }), `${input.role} "${input.name}"`);
+      const el = await singleOrShow(
+        s,
+        page.getByRole(input.role, { name: input.name }),
+        `${input.role} "${input.name}"`
+      );
       await el.fill(account ? input.value.split('{{USERNAME}}').join(account.username) : input.value);
       return `Filled ${input.role} "${input.name}".`;
     }
     case 'hover': {
-      const el = await single(
+      const el = await singleOrShow(
+        s,
         locatorFor(page, input.role, input.name, input.exact, input.within),
-        `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`
+        `${input.role} "${input.name}"${input.within ? ` within "${input.within}"` : ''}`,
+        input.within
       );
       await el.hover();
       await page.waitForTimeout(500);
       return `Hovering over ${input.role} "${input.name}". Take a screenshot or snapshot to see what appeared.`;
     }
     case 'select_option': {
-      const el = await single(page.getByLabel(input.name), `select "${input.name}"`);
+      const el = await singleOrShow(s, page.getByLabel(input.name), `select "${input.name}"`);
       await el.selectOption({ label: input.option });
       return `Selected "${input.option}" in "${input.name}".`;
     }
@@ -779,8 +869,18 @@ export async function runTool(
         // Bad input (a field the kind needs is missing): tell the model, record nothing.
         throw new ToolError(`verify not run: ${(e as Error).message.split('\n')[0]}`);
       }
+      // A failed check gets a screenshot showing where it looked and what it found.
+      const screenshot = r.passed
+        ? undefined
+        : await s.failureShot(input.check, failureHighlight(page, input as VerifyInput, r));
       s.verified.delete(input.check); // re-insert so a re-check moves to the end, in run order
-      s.verified.set(input.check, { name: input.check, passed: r.passed, evidence: r.measured, source: 'code' });
+      s.verified.set(input.check, {
+        name: input.check,
+        passed: r.passed,
+        evidence: r.measured,
+        source: 'code',
+        ...(screenshot ? { screenshot } : {})
+      });
       return `${r.passed ? 'PASSED' : 'FAILED'} "${input.check}": ${r.measured}`;
     }
     case 'wait_for_text': {
@@ -815,11 +915,16 @@ export async function runTool(
       return r.message;
     }
     case 'screenshot': {
-      const { file, buf } = await s.shot(input.label, input.full_page);
-      // An image stays in the conversation and is re-sent on every later turn, so only return it when asked.
+      const { file } = await s.shot(input.label, input.full_page);
+      // An image stays in the conversation and is re-sent on every later turn, so only return it when asked,
+      // and then a smaller copy: the visible area at most 1280 px wide (the saved evidence stays full size).
       if (!input.look) return `Saved ${file} (not shown to you; use look=true to see it).`;
+      const { buf, width } = await s.lookImage();
       return [
-        { type: 'text', text: `Saved ${file}` },
+        {
+          type: 'text',
+          text: `Saved ${file}. You see the visible area${input.full_page ? ' only (scroll to see more)' : ''}, ${width} px wide.`
+        },
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: buf.toString('base64') } }
       ];
     }
@@ -964,7 +1069,8 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
     ...(external ? { site: baseURL } : {}),
     ...(opts.suite ? { suite: opts.suite } : {}),
     ...(opts.mode ? { mode: opts.mode } : {}),
-    ...(opts.startPath ? { startPath: opts.startPath } : {})
+    ...(opts.startPath ? { startPath: opts.startPath } : {}),
+    ...(account?.account ? { account: account.account } : {})
   };
 
   const context = [
@@ -1039,7 +1145,16 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
         ...fallbackParams(model),
         output_config: { effort: EFFORT },
         cache_control: { type: 'ephemeral' },
-        system: account ? ACCOUNT_SYSTEM : external ? EXTERNAL_SYSTEM : SYSTEM,
+        // A second cache point after the fixed tools + system prompt (identical in every run), so
+        // the next runs (e.g. the other test cases of a site suite) read them from the cache
+        // instead of writing them again. The automatic one above caches each run's conversation.
+        system: [
+          {
+            type: 'text',
+            text: account ? ACCOUNT_SYSTEM : external ? EXTERNAL_SYSTEM : SYSTEM,
+            cache_control: { type: 'ephemeral' }
+          }
+        ],
         tools: account ? ACCOUNT_TOOLS : external ? EXTERNAL_TOOLS : tools,
         messages
       } as Anthropic.Beta.MessageCreateParamsNonStreaming);
@@ -1049,7 +1164,8 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
       result.usage.cacheRead += response.usage.cache_read_input_tokens ?? 0;
       result.usage.cacheWrite = (result.usage.cacheWrite ?? 0) + (response.usage.cache_creation_input_tokens ?? 0);
 
-      for (const b of response.content) if (b.type === 'text' && b.text.trim()) log(`  claude: ${b.text.trim()}`);
+      for (const b of response.content)
+        if (b.type === 'text' && b.text.trim()) log(`  claude: ${redact(b.text.trim(), account)}`);
 
       if (response.stop_reason === 'refusal') {
         result.status = 'blocked';
@@ -1164,6 +1280,23 @@ export async function runPromptTest(prompt: string, opts: PromptRunOptions = {})
           : issues.map(({ fullUrl, ...i }) => i)
       ).map(i => ({ ...i, recheck: i.recheck && redact(i.recheck, account) }));
     }
+    // The model can read a password off a screenshot (e.g. an admin page showing a user's details)
+    // and write it in a check or its summary; no password reaches the reports or saved tests.
+    Object.assign(
+      result,
+      redactDeep(
+        {
+          summary: result.summary,
+          checks: result.checks,
+          steps: result.steps,
+          consoleErrors: result.consoleErrors,
+          failedRequests: result.failedRequests,
+          requestIssues: result.requestIssues
+        },
+        account
+      )
+    );
+    if (result.requestIssues === undefined) delete result.requestIssues;
     await session.close();
     await writeFile(`${outputDir}/report.json`, JSON.stringify(result, null, 2));
     await writeFile(`${outputDir}/report.md`, toMarkdown(result));
