@@ -73,6 +73,14 @@ pipeline {
     post {
         always {
             archiveArtifacts allowEmptyArchive: true, artifacts: 'ci-reports/*/playwright-report/**, ci-reports/*/artifacts/reports/**, ci-reports/*/artifacts/test-results.json, ci-reports/*/artifacts/nosotros/**/BUGS.md'
+            // Recipients are set in Jenkins (Default Recipients), so no addresses are stored here
+            emailext(
+                to: '$DEFAULT_RECIPIENTS',
+                subject: "${env.JOB_NAME} #${env.BUILD_NUMBER}: ${currentBuild.currentResult}",
+                body: """Result: ${currentBuild.currentResult}
+Build: ${env.BUILD_URL}
+SUCCESS can still include security failures. Check the Security stage."""
+            )
         }
         cleanup {
             sh 'rm -f .env'
