@@ -62,6 +62,8 @@
     "test:vuln:nosotros": "playwright test tests/nosotros/api-vuln-scan.spec.ts --project=desktop-chromium --workers=1",
     "test:vuln:nosotros:headed": "playwright test tests/nosotros/api-vuln-scan-demo.spec.ts --project=desktop-chromium --headed --trace=off",
     "test:da:nosotros:headed": "playwright test tests/nosotros/da-security-demo.spec.ts --project=desktop-chromium --headed --trace=off",
+    "test:da:escalation:nosotros": "playwright test tests/nosotros/da-escalation-demo.spec.ts --project=desktop-chromium --workers=1",
+    "test:da:escalation:nosotros:headed": "playwright test tests/nosotros/da-escalation-demo.spec.ts --project=desktop-chromium --headed --trace=off --workers=1",
     "test:authsession:nosotros": "playwright test tests/nosotros/api-auth-session.spec.ts --project=desktop-chromium",
     "test:authsession:nosotros:headed": "playwright test tests/nosotros/auth-session-demo.spec.ts --project=desktop-chromium --headed --trace=off",
     "test:xss:nosotros": "playwright test tests/nosotros/stored-xss-demo.spec.ts --project=desktop-chromium",
