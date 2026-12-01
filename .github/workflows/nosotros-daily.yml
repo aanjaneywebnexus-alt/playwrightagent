@@ -98,10 +98,25 @@ jobs:
         continue-on-error: ${{ matrix.soft }}
         run: npm run ${{ matrix.script }}
 
-      # Tier-1 failure triage (no AI): for each failed test, name the assertion and the app surface
-      # (endpoint/route + status) responsible. Appends to the run summary; saved as an artifact too.
+      # Optional Tier-2: check out ANY app repo you configure, so triage can name the actual source
+      # files. Set repo variable APP_REPO (owner/name); optionally APP_REPO_REF (branch, default main)
+      # and secret APP_REPO_TOKEN (for a private repo). Left unset -> Tier 1 only (surface, no files).
+      - name: Check out app repo for file-level triage (optional)
+        if: ${{ always() && vars.APP_REPO != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.APP_REPO }}
+          ref: ${{ vars.APP_REPO_REF || 'main' }}
+          token: ${{ secrets.APP_REPO_TOKEN || github.token }}
+          path: app-src
+
+      # Failure triage (no AI): for each failed test, name the assertion, the app surface (endpoint/
+      # route + status), and — when an app repo is checked out — candidate source files. Appends to the
+      # run summary; saved as an artifact too.
       - name: Triage failures (responsible app surface)
         if: always()
+        env:
+          APP_REPO_DIR: ${{ vars.APP_REPO != '' && 'app-src' || '' }}
         run: node tests/tools/triage-failures.mjs
 
       - name: Upload report (${{ matrix.suite }})

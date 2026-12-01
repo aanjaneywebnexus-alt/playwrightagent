@@ -8,3 +8,4 @@ artifacts/
 .ai-output/
 *.log
 fixtures/generated/
+.triage.json
