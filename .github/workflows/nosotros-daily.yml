@@ -74,6 +74,7 @@ jobs:
           fi
           {
             echo "SITE_URL=https://dev.nosotrosonline.com"
+            echo "SITE_LOGIN_PATH=/login"
             echo "SITE_USERNAME=$SITE_USERNAME"
             echo "SITE_PASSWORD=$SITE_PASSWORD"
             echo "SITE_USERNAME_SUPERADMIN=$SITE_USERNAME_SUPERADMIN"
