@@ -55,7 +55,7 @@
     "test:authz:nosotros": "playwright test tests/nosotros/api-authz-matrix.spec.ts --project=desktop-chromium",
     "test:contract:nosotros": "playwright test tests/nosotros/api-contract.spec.ts --project=desktop-chromium",
     "test:api:nosotros": "playwright test tests/nosotros/api-security.spec.ts --project=desktop-chromium",
-    "test:ci:functional:nosotros": "playwright test tests/nosotros/login-health.spec.ts tests/nosotros/login-regression.spec.ts tests/nosotros/regression.spec.ts tests/nosotros/nosotros-regression.spec.ts tests/nosotros/e2e-journeys.spec.ts tests/nosotros/da-api-scope.spec.ts tests/nosotros/da-dashboard.spec.ts --project=desktop-chromium --workers=1",
+    "test:ci:functional:nosotros": "playwright test tests/nosotros/login-health.spec.ts tests/nosotros/login-regression.spec.ts tests/nosotros/regression.spec.ts tests/nosotros/nosotros-regression.spec.ts tests/nosotros/e2e-journeys.spec.ts tests/nosotros/da-api-scope.spec.ts tests/nosotros/da-dashboard.spec.ts tests/nosotros/da-escalation-demo.spec.ts --project=desktop-chromium --workers=1",
     "test:ci:security:nosotros": "playwright test tests/nosotros/api-security.spec.ts tests/nosotros/api-vuln-scan.spec.ts tests/nosotros/api-error-hygiene.spec.ts tests/nosotros/api-hardening.spec.ts tests/nosotros/api-authz-matrix.spec.ts tests/nosotros/da-api-authz.spec.ts tests/nosotros/data-leak.spec.ts --project=desktop-chromium --workers=1",
     "test:leak:nosotros": "playwright test tests/nosotros/data-leak.spec.ts --project=desktop-chromium",
     "test:leak:nosotros:headed": "playwright test tests/nosotros/data-leak-demo.spec.ts --project=desktop-chromium --headed --trace=off",
