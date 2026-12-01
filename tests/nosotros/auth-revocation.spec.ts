@@ -13,10 +13,18 @@ import { STAMP, api, apiLogin, apiLoginRaw, apiRaw, credsFor, logBug, setEnvValu
 
 const TOKEN_IN = (b: unknown) => /"(idToken|accessToken|refreshToken)"\s*:\s*"[^"]{20,}"/.test(JSON.stringify(b));
 
-/** A fresh login that also returns the refresh token + session id (apiLogin only keeps the id token). */
-async function freshLogin(account: 'student' | 'teacher2') {
+/**
+ * A fresh login that also returns the refresh token + session id (apiLogin only keeps the id token).
+ * Retries while the login endpoint is rate-limiting (429): a skipped login here once left teacher2 on a
+ * temporary password in CI. `password` overrides the one in .env.
+ */
+async function freshLogin(account: 'student' | 'teacher2', password?: string) {
   const c = credsFor(account)!;
-  const r = await apiLoginRaw(c.username, c.password);
+  let r = await apiLoginRaw(c.username, password ?? c.password);
+  for (let i = 0; i < 8 && r.status === 429; i++) {
+    await new Promise(res => setTimeout(res, 10_000));
+    r = await apiLoginRaw(c.username, password ?? c.password);
+  }
   const d = ((r.body as Record<string, unknown>).data ?? {}) as Record<string, unknown>;
   return {
     status: r.status,
@@ -123,8 +131,10 @@ test.describe('Auth/session revocation & hardening', () => {
   test('changing a password revokes tokens issued with the old one (wrong current password refused)', async () => {
     test.setTimeout(120_000);
     const original = credsFor('teacher2')!.password;
+    const username = credsFor('teacher2')!.username;
     const temp = `QaRev${STAMP.slice(-6)}#t`;
     const s = await freshLogin('teacher2');
+    expect(s.status, 'teacher2 logs in before the test (if not, its password is already wrong)').toBe(200);
     const sub = JSON.parse(Buffer.from(s.idToken.split('.')[1], 'base64url').toString()).sub as string;
     const me = () => apiRaw('GET', `/users/${sub}`, { headers: bearer(s.idToken) });
     const change = (token: string, currentPassword: string, newPassword: string) =>
@@ -143,14 +153,25 @@ test.describe('Auth/session revocation & hardening', () => {
       if (changed >= 200 && changed < 300) setEnvValue('SITE_PASSWORD_TEACHER2', temp); // record at once
       oldTokenAfter = (await me()).status;
     } finally {
+      // Restore with the SuperAdmin's reset (POST /users/update-password) — it does not depend on
+      // teacher2 being able to log in, so a rate-limited or failed login can't leave the temp password.
       if (changed >= 200 && changed < 300) {
-        const t = await freshLogin('teacher2'); // logs in with the temp password now in .env
-        const back = await change(t.idToken, temp, original);
-        if (back.status >= 200 && back.status < 300) setEnvValue('SITE_PASSWORD_TEACHER2', original);
+        let restored = 0;
+        for (let i = 0; i < 5 && !(restored >= 200 && restored < 300); i++) {
+          if (i) await new Promise(res => setTimeout(res, 5_000));
+          restored = (await api('POST', '/users/update-password', admin, { username, password: original })).status;
+        }
+        if (restored >= 200 && restored < 300) setEnvValue('SITE_PASSWORD_TEACHER2', original);
+        else
+          throw new Error(
+            `RESTORE FAILED: teacher2 is still on the temporary password (SuperAdmin reset returned ${restored}). ` +
+              `Reset it by hand; .env holds the temp value so it can still log in.`
+          );
       }
     }
     expect(changed, 'the password change is accepted').toBeLessThan(300);
-    expect((await freshLogin('teacher2')).status, 'teacher2 logs in with the original password again').toBe(200);
+    // Verify with the ORIGINAL password explicitly (not whatever .env currently holds).
+    expect((await freshLogin('teacher2', original)).status, 'teacher2 logs in with its ORIGINAL password again').toBe(200);
 
     const stillWorks = oldTokenAfter >= 200 && oldTokenAfter < 300;
     if (stillWorks)
