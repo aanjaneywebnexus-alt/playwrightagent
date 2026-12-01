@@ -211,19 +211,31 @@ function jwtSub(token: string): string {
   return payload.sub || payload['custom:userId'] || '';
 }
 
-/** Log in through POST /api/auth/login and return the token and user id (no browser). */
+/** Log in through POST /api/auth/login and return the token and user id (no browser).
+ *  The login endpoint is rate-limited per client, so a burst elsewhere (e.g. the throttling test) can
+ *  briefly return 429 to a valid login. Retry on 429 with backoff so setup logins don't flake. */
 export async function apiLogin(account: Account, password?: string): Promise<ApiSession> {
   const creds = credsFor(account);
   if (!creds) throw new Error(`Needs the ${account} account in .env.`);
-  const res = await fetch(`${BASE}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: creds.username, password: password ?? creds.password })
-  });
-  const json = (await res.json()) as { ok?: boolean; data?: { idToken?: string }; message?: string };
-  const token = json.data?.idToken;
-  if (!res.ok || !token) throw new Error(`${account} API login failed (${res.status}): ${json.message || 'no token'}`);
-  return { token, userId: jwtSub(token), account };
+  const MAX_ATTEMPTS = 8;
+  let lastStatus = 0;
+  let lastMessage = 'no token';
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const res = await fetch(`${BASE}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: creds.username, password: password ?? creds.password })
+    });
+    const json = (await res.json().catch(() => ({}))) as { ok?: boolean; data?: { idToken?: string }; message?: string };
+    const token = json.data?.idToken;
+    if (res.ok && token) return { token, userId: jwtSub(token), account };
+    lastStatus = res.status;
+    lastMessage = json.message || 'no token';
+    // Only a transient 429 is worth retrying; any other failure is a real error, so stop immediately.
+    if (res.status !== 429) break;
+    if (attempt < MAX_ATTEMPTS) await new Promise(r => setTimeout(r, 10_000));
+  }
+  throw new Error(`${account} API login failed (${lastStatus}): ${lastMessage}`);
 }
 
 /** Low-level request with full control of headers and raw body (for malformed-input tests). */

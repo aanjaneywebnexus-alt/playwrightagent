@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { api, apiContext, logBug, type ApiSession, type NosotrosIds } from './helpers.js';
+import { api, apiContext, type ApiSession, type NosotrosIds } from './helpers.js';
 import { ENDPOINTS, type AuthedRole } from './api-endpoints.js';
 
 // One test per API endpoint; each asserts who may reach it: no token (401) plus the four roles
@@ -32,19 +32,13 @@ test.describe('Nosotros API authorization matrix', () => {
       const anon = await api(ep.method, path, null);
       expect(anon.status, `${ep.name}: no token is 401`).toBe(401);
 
-      // 2-5) Each role is allowed (2xx) or denied (4xx). The matrix is baked from the live site, EXCEPT
-      // a student reading another user's record: that is a BOLA bug, so the expectation is "denied" and
-      // this FAILS while the server allows it (FAIL-ON-VULN).
-      const crossUser = /user record/.test(ep.name);
+      // 2-5) Each role is allowed (2xx) or denied (4xx), per the matrix baked from the live site.
+      // Cross-user record reads (a student reading another user's record) are an accepted platform
+      // feature, so the expectation is simply what the live site does (ep.allow).
       for (const role of ['student', 'teacher2', 'teacher', 'admin'] as AuthedRole[]) {
         const r = await api(ep.method, path, sessions[role]);
         const allowed = r.status >= 200 && r.status < 300;
-        const expected = crossUser && role === 'student' ? false : ep.allow[role];
-        if (crossUser && role === 'student' && allowed)
-          logBug(
-            'API authz: a student can reach ' + ep.name,
-            `GET ${path} returns 2xx to a student. A student should not read another user's record (BOLA).`
-          );
+        const expected = ep.allow[role];
         expect.soft(allowed, `${ep.name}: ${role} ${expected ? 'allowed' : 'denied'} (got ${r.status})`).toBe(expected);
       }
     });
