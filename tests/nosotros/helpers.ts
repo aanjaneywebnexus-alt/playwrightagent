@@ -27,7 +27,8 @@ export type Account =
   | 'student'
   | 'districtadmin'
   | 'districtadminall'
-  | 'placementadmin';
+  | 'placementadmin'
+  | 'parent';
 export const credsFor = (account: Account) => resolveCredentials(BASE, account === 'teacher' ? {} : { account });
 
 /**

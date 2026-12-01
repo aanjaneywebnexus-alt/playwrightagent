@@ -63,6 +63,8 @@
     "test:vuln:nosotros:headed": "playwright test tests/nosotros/api-vuln-scan-demo.spec.ts --project=desktop-chromium --headed --trace=off",
     "test:da:nosotros:headed": "playwright test tests/nosotros/da-security-demo.spec.ts --project=desktop-chromium --headed --trace=off",
     "triage": "node tests/tools/triage-failures.mjs",
+    "test:parent:nosotros": "playwright test tests/nosotros/parent-journey.spec.ts --project=desktop-chromium --workers=1",
+    "test:parent:nosotros:headed": "playwright test tests/nosotros/parent-journey.spec.ts --project=desktop-chromium --headed --trace=off --workers=1",
     "test:uploadabuse:nosotros": "playwright test tests/nosotros/upload-abuse-demo.spec.ts --project=desktop-chromium --workers=1",
     "test:uploadabuse:nosotros:headed": "playwright test tests/nosotros/upload-abuse-demo.spec.ts --project=desktop-chromium --headed --trace=off --workers=1",
     "test:classisolation:nosotros": "playwright test tests/nosotros/class-isolation-demo.spec.ts --project=desktop-chromium --workers=1",
