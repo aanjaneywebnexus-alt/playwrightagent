@@ -98,6 +98,12 @@ jobs:
         continue-on-error: ${{ matrix.soft }}
         run: npm run ${{ matrix.script }}
 
+      # Tier-1 failure triage (no AI): for each failed test, name the assertion and the app surface
+      # (endpoint/route + status) responsible. Appends to the run summary; saved as an artifact too.
+      - name: Triage failures (responsible app surface)
+        if: always()
+        run: node tests/tools/triage-failures.mjs
+
       - name: Upload report (${{ matrix.suite }})
         if: always()
         uses: actions/upload-artifact@v4
